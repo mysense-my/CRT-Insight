@@ -1,0 +1,6 @@
+.DS_Store
+**/.DS_Store
+*.zip
+
+# internal working notes — kept out of the public repo
+CONTENT-NOTES.md
