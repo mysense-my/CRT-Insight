@@ -117,26 +117,108 @@ function updateSteps(){
 }
 
 /* ---------------------------------------------------------- *
- * 6. Scroll driver (+ nav scrim once scrolled)
+ * 6. Services stacking cards — each card eases back as the
+ *    next one slides over it
  * ---------------------------------------------------------- */
-const navEl = document.querySelector(".nav");
-let ticking = false;
-function onScroll(){
-  if(ticking) return;
-  ticking = true;
-  requestAnimationFrame(()=>{
-    updateReveals();
-    updateSteps();
-    if(navEl) navEl.classList.toggle("scrolled", scrollY > 24);
-    ticking = false;
+const stackCards = [...document.querySelectorAll(".stack-card")];
+let stackTops = [];
+function measureStack(){
+  stackTops = stackCards.map(c => parseFloat(getComputedStyle(c).top) || 0);
+}
+function updateStack(){
+  if(reduced || stackCards.length < 2) return;
+  const last = stackCards.length - 1;
+  stackCards.forEach((card, i)=>{
+    if(i === last) return;
+    const nextTop = stackCards[i + 1].getBoundingClientRect().top;
+    const start = innerHeight, end = stackTops[i + 1];
+    const p = Math.min(1, Math.max(0, (start - nextTop) / (start - end)));
+    card.style.transform = "scale(" + (1 - p * .05).toFixed(4) + ")";
   });
 }
-addEventListener("scroll", onScroll, { passive:true });
-addEventListener("resize", onScroll);
-onScroll();
 
 /* ---------------------------------------------------------- *
- * 7. FAQ accordion
+ * 7. Hero dashboard settles flat as it scrolls into view.
+ *    transform-origin is the top edge, so the element's own
+ *    top stays put and can be measured while it tilts.
+ * ---------------------------------------------------------- */
+const dash = document.querySelector(".dash");
+function updateTilt(){
+  if(!dash || reduced) return;
+  const top = dash.getBoundingClientRect().top;
+  const start = innerHeight * .95, end = innerHeight * .2;
+  const p = Math.min(1, Math.max(0, (start - top) / (start - end)));
+  const e = 1 - Math.pow(1 - p, 2);
+  const tilt = innerWidth < 860 ? 8 : 16;
+  dash.style.transform = "perspective(1600px) rotateX(" + ((1 - e) * tilt).toFixed(2) +
+                         "deg) scale(" + (.94 + e * .06).toFixed(4) + ")";
+}
+
+/* ---------------------------------------------------------- *
+ * 8. Feature photos drift a little slower than the page.
+ *    Measured from the parent so the transform doesn't feed
+ *    back into its own position.
+ * ---------------------------------------------------------- */
+const lifts = [...document.querySelectorAll("[data-lift]")];
+function updateLift(){
+  if(!lifts.length) return;
+  const off = reduced || innerWidth < 860;
+  lifts.forEach(el=>{
+    if(off){ el.style.transform = ""; return; }
+    const r = el.parentElement.getBoundingClientRect();
+    const offset = (r.top + r.height / 2 - innerHeight / 2) / innerHeight;
+    el.style.transform = "translate3d(0," + (offset * -44).toFixed(1) + "px,0)";
+  });
+}
+
+/* ---------------------------------------------------------- *
+ * 9. Smooth scrolling (Lenis) + the scroll driver
+ * ---------------------------------------------------------- */
+const navEl = document.querySelector(".nav");
+function updateAll(){
+  updateReveals();
+  updateSteps();
+  updateStack();
+  updateTilt();
+  updateLift();
+  if(navEl) navEl.classList.toggle("scrolled", scrollY > 24);
+}
+
+let lenis = null;
+if(!reduced && typeof Lenis === "function"){
+  lenis = new Lenis({ lerp:.075, wheelMultiplier:.95, smoothWheel:true });
+  lenis.on("scroll", updateAll);
+  requestAnimationFrame(function raf(t){ lenis.raf(t); requestAnimationFrame(raf); });
+}else{
+  let ticking = false;
+  addEventListener("scroll", ()=>{
+    if(ticking) return;
+    ticking = true;
+    requestAnimationFrame(()=>{ updateAll(); ticking = false; });
+  }, { passive:true });
+}
+addEventListener("resize", ()=>{ measureStack(); updateAll(); });
+measureStack();
+updateAll();
+
+document.querySelectorAll('a[href^="#"]').forEach(a=>{
+  a.addEventListener("click", e=>{
+    const hash = a.getAttribute("href");
+    if(hash.length < 2) return;
+    const target = hash === "#top" ? 0 : document.querySelector(hash);
+    if(target === null) return;
+    e.preventDefault();
+    if(lenis){
+      lenis.scrollTo(target, { offset: target === 0 ? 0 : -84, duration: 1.4 });
+    }else{
+      const y = target === 0 ? 0 : target.getBoundingClientRect().top + scrollY - 84;
+      scrollTo({ top:y, behavior: reduced ? "auto" : "smooth" });
+    }
+  });
+});
+
+/* ---------------------------------------------------------- *
+ * 10. FAQ accordion
  * ---------------------------------------------------------- */
 document.querySelectorAll(".faq-item").forEach((item, i)=>{
   const q = item.querySelector(".faq-q");
@@ -167,7 +249,7 @@ document.querySelectorAll(".faq-item").forEach((item, i)=>{
 });
 
 /* ---------------------------------------------------------- *
- * 8. Video lightbox — the YouTube player is only injected on
+ * 11. Video lightbox — the YouTube player is only injected on
  *    click, so nothing is requested (and no cookies are set)
  *    until a visitor actually chooses to watch.
  * ---------------------------------------------------------- */
@@ -194,13 +276,13 @@ if(lb){
     }
     lastTrigger = trigger;
     lb.classList.add("open");
-    document.documentElement.style.overflow = "hidden";
+    if(lenis) lenis.stop(); else document.documentElement.style.overflow = "hidden";
     lb.querySelector(".lb-close").focus();
   };
 
   const close = ()=>{
     lb.classList.remove("open");
-    document.documentElement.style.overflow = "";
+    if(lenis) lenis.start(); else document.documentElement.style.overflow = "";
     // swapping the iframe out is what actually stops playback
     setTimeout(()=>{ stage.innerHTML = fallback; }, 360);
     if(lastTrigger) lastTrigger.focus();
@@ -218,7 +300,7 @@ if(lb){
 }
 
 /* ---------------------------------------------------------- *
- * 9. Mobile menu
+ * 12. Mobile menu
  * ---------------------------------------------------------- */
 const burger = document.querySelector(".nav-burger");
 const menu   = document.querySelector(".mobile-menu");
@@ -233,7 +315,7 @@ if(burger && menu){
 }
 
 /* ---------------------------------------------------------- *
- * 10. Dot-matrix LED art
+ * 13. Dot-matrix LED art
  *     data-dot="glyph" canvases — draws the glyph as a field
  *     of glowing dots, brighter on card hover.
  * ---------------------------------------------------------- */
@@ -283,11 +365,11 @@ function drawDots(cv, hover){
       const cyp = oy + y * cell + cell / 2;
       if(a > .12){
         ctx.fillStyle = hover
-          ? `rgba(120,205,255,${.35 + a * .65})`
-          : `rgba(63,150,230,${.22 + a * .55})`;
+          ? `rgba(0,43,93,${.4 + a * .6})`
+          : `rgba(0,122,185,${.28 + a * .6})`;
         ctx.beginPath(); ctx.arc(cxp, cyp, cell * .32, 0, Math.PI * 2); ctx.fill();
       }else if((x + y) % 2 === 0){
-        ctx.fillStyle = "rgba(90,150,210,.07)";
+        ctx.fillStyle = "rgba(0,122,185,.09)";
         ctx.beginPath(); ctx.arc(cxp, cyp, cell * .2, 0, Math.PI * 2); ctx.fill();
       }
     }
@@ -297,7 +379,7 @@ function drawDots(cv, hover){
 const dotCanvases = [...document.querySelectorAll("canvas[data-dot]")];
 dotCanvases.forEach(cv=>{
   requestAnimationFrame(()=> drawDots(cv, false));
-  const host = cv.closest(".pillar,.feat,.ind-card");
+  const host = cv.closest(".ind-card");
   if(host){
     host.addEventListener("mouseenter", ()=> drawDots(cv, true));
     host.addEventListener("mouseleave", ()=> drawDots(cv, false));
@@ -310,7 +392,7 @@ addEventListener("resize", ()=>{
 });
 
 /* ---------------------------------------------------------- *
- * 11. Orbit satellites — JS-driven so icons stay upright
+ * 14. Orbit satellites — JS-driven so icons stay upright
  *     (ring circles are rotation-invariant; only sats move)
  * ---------------------------------------------------------- */
 const orbits = [];
@@ -350,7 +432,7 @@ if(orbits.length && !reduced){
 }
 
 /* ---------------------------------------------------------- *
- * 12. Event ribbon carousel
+ * 15. Event ribbon carousel
  * ---------------------------------------------------------- */
 document.querySelectorAll(".events").forEach(sec=>{
   const rail = sec.querySelector(".ev-rail");
@@ -373,23 +455,5 @@ document.querySelectorAll(".events").forEach(sec=>{
   addEventListener("resize", sync);
   sync();
 });
-
-/* ---------------------------------------------------------- *
- * 13. Contact form — compose an email (no backend on mockup)
- * ---------------------------------------------------------- */
-const form = document.getElementById("contact-form");
-if(form){
-  form.addEventListener("submit", (e)=>{
-    e.preventDefault();
-    const v = id => (document.getElementById(id) || {}).value || "";
-    const subject = "Website enquiry — " + (v("f-company") || v("f-name") || "new enquiry");
-    const body = "Name: " + v("f-name") + "\nEmail: " + v("f-email") +
-      "\nCompany: " + v("f-company") + "\n\n" + v("f-msg");
-    location.href = "mailto:sales@crt-insights.com?subject=" +
-      encodeURIComponent(subject) + "&body=" + encodeURIComponent(body);
-    const note = form.querySelector(".form-note");
-    if(note) note.hidden = false;
-  });
-}
 
 })();
