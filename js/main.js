@@ -185,6 +185,7 @@ function updateAll(){
 }
 
 let lenis = null;
+let closeMenuForNav = null;
 if(!reduced && typeof Lenis === "function"){
   lenis = new Lenis({ lerp:.075, wheelMultiplier:.95, smoothWheel:true });
   lenis.on("scroll", updateAll);
@@ -208,6 +209,7 @@ document.querySelectorAll('a[href^="#"]').forEach(a=>{
     const target = hash === "#top" ? 0 : document.querySelector(hash);
     if(target === null) return;
     e.preventDefault();
+    if(closeMenuForNav) closeMenuForNav();
     if(lenis){
       lenis.scrollTo(target, { offset: target === 0 ? 0 : -84, duration: 1.4 });
     }else{
@@ -300,18 +302,73 @@ if(lb){
 }
 
 /* ---------------------------------------------------------- *
- * 12. Mobile menu
+ * 12. Small-screen menu sheet
  * ---------------------------------------------------------- */
 const burger = document.querySelector(".nav-burger");
-const menu   = document.querySelector(".mobile-menu");
-if(burger && menu){
-  burger.addEventListener("click", ()=>{
-    burger.classList.toggle("open");
-    menu.classList.toggle("open");
+const sheet  = document.getElementById("mobile-menu");
+if(burger && sheet){
+  const root  = document.documentElement;
+  const scrim = document.querySelector(".menu-scrim");
+  const links = [...sheet.querySelectorAll(".mm-links a")];
+  const outside = [document.querySelector("main"), document.querySelector("footer")].filter(Boolean);
+  let isOpen = false;
+
+  const markCurrent = ()=>{
+    const line = innerHeight * .4;
+    let current = null;
+    links.forEach(a=>{
+      const sec = document.querySelector(a.getAttribute("href"));
+      if(sec && sec.getBoundingClientRect().top <= line) current = a;
+    });
+    links.forEach(a=>{
+      const on = a === current;
+      a.classList.toggle("is-active", on);
+      if(on) a.setAttribute("aria-current", "location"); else a.removeAttribute("aria-current");
+    });
+  };
+
+  const open = ()=>{
+    if(isOpen) return;
+    isOpen = true;
+    markCurrent();
+    root.classList.add("menu-open");
+    burger.classList.add("open");
+    burger.setAttribute("aria-expanded", "true");
+    burger.setAttribute("aria-label", "Close menu");
+    outside.forEach(el => el.inert = true);
+    if(lenis) lenis.stop(); else root.style.overflow = "hidden";
+  };
+
+  const close = ({ restoreFocus = true } = {})=>{
+    if(!isOpen) return;
+    isOpen = false;
+    root.classList.remove("menu-open");
+    burger.classList.remove("open");
+    burger.setAttribute("aria-expanded", "false");
+    burger.setAttribute("aria-label", "Open menu");
+    outside.forEach(el => el.inert = false);
+    if(lenis) lenis.start(); else root.style.overflow = "";
+    if(restoreFocus) burger.focus({ preventScroll:true });
+  };
+  closeMenuForNav = ()=> close({ restoreFocus:false });
+
+  burger.addEventListener("click", ()=> isOpen ? close() : open());
+  if(scrim) scrim.addEventListener("click", ()=> close());
+
+  addEventListener("keydown", e=>{
+    if(!isOpen) return;
+    if(e.key === "Escape"){ e.preventDefault(); close(); return; }
+    if(e.key !== "Tab") return;
+    // keep focus on the X and the sheet while it is open
+    const stops = [burger, ...sheet.querySelectorAll("a[href], button")];
+    const first = stops[0], last = stops[stops.length - 1];
+    if(e.shiftKey && document.activeElement === first){ e.preventDefault(); last.focus(); }
+    else if(!e.shiftKey && document.activeElement === last){ e.preventDefault(); first.focus(); }
   });
-  menu.querySelectorAll("a").forEach(a=> a.addEventListener("click", ()=>{
-    burger.classList.remove("open"); menu.classList.remove("open");
-  }));
+
+  matchMedia("(min-width: 941px)").addEventListener("change", ev=>{
+    if(ev.matches) close({ restoreFocus:false });
+  });
 }
 
 /* ---------------------------------------------------------- *
