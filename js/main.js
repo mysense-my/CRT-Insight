@@ -1,516 +1,343 @@
-/* CRT Insights — interaction engine */
+/* CRT Insights v4 — motion + interaction
+   One rAF loop drives every scroll transform. Reads are batched before writes. */
 (function(){
 "use strict";
+var root=document.documentElement;
+root.classList.add("js");
+var reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
+var $=function(s,c){return (c||document).querySelector(s)};
+var $$=function(s,c){return [].slice.call((c||document).querySelectorAll(s))};
+var clamp=function(v,a,b){return Math.min(b===undefined?1:b,Math.max(a===undefined?0:a,v))};
 
-const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-/* ---------------------------------------------------------- *
- * 1. Appear-on-view (and load cascade for hero)
- * ---------------------------------------------------------- */
-const appearIO = new IntersectionObserver((ents)=>{
-  ents.forEach(e=>{
-    if(e.isIntersecting){ e.target.classList.add("in"); appearIO.unobserve(e.target); }
+/* ---------------------------------------------------------------
+ * 1. Split headings into words (and chars where asked)
+ * --------------------------------------------------------------- */
+$$(".rv").forEach(function(el){
+  var txt=el.textContent.replace(/\s+/g," ").trim();
+  el.setAttribute("aria-label",txt);
+  el.textContent="";
+  txt.split(" ").forEach(function(word,i,all){
+    var w=document.createElement("span"); w.className="w"; w.setAttribute("aria-hidden","true");
+    var inner=document.createElement("i"); inner.textContent=word;
+    w.style.setProperty("--i",i);
+    w.appendChild(inner); el.appendChild(w);
+    if(i<all.length-1) el.appendChild(document.createTextNode(" "));
   });
-},{ threshold:.18, rootMargin:"0px 0px -40px 0px" });
-
-document.querySelectorAll(".ap").forEach(el=>{
-  // elements already in the first viewport cascade on load instead
-  const r = el.getBoundingClientRect();
-  if(r.top < innerHeight * .96){
-    requestAnimationFrame(()=> requestAnimationFrame(()=> el.classList.add("in")));
-  }else{
-    appearIO.observe(el);
-  }
+});
+$$(".rvb").forEach(function(el){
+  var txt=el.textContent.replace(/\s+/g," ").trim();
+  el.setAttribute("aria-label",txt); el.textContent="";
+  var n=0;
+  txt.split("").forEach(function(ch){
+    if(ch===" "){ el.appendChild(document.createTextNode(" ")); return; }
+    var s=document.createElement("span"); s.className="c"; s.setAttribute("aria-hidden","true");
+    s.textContent=ch; s.style.setProperty("--i",n++); el.appendChild(s);
+  });
 });
 
-/* ---------------------------------------------------------- *
- * 2. Word-by-word scroll reveal
- * ---------------------------------------------------------- */
-const reveals = [];
-document.querySelectorAll(".word-reveal").forEach(el=>{
-  const words = el.textContent.trim().split(/\s+/);
-  el.textContent = "";
-  words.forEach(w=>{
-    const s = document.createElement("span");
-    s.className = "w"; s.textContent = w;
-    el.appendChild(s);
-  });
-  reveals.push({ el, spans:[...el.children] });
-});
-
-function updateReveals(){
-  reveals.forEach(r=>{
-    const rect = r.el.getBoundingClientRect();
-    // progress: 0 when top hits 88% of viewport, 1 when bottom passes 42%
-    const start = innerHeight * .88;
-    const end   = innerHeight * .42;
-    const span  = (rect.height + (start - end));
-    let p = (start - rect.top) / span;
-    p = Math.max(0, Math.min(1, p));
-    const lit = Math.round(p * r.spans.length);
-    r.spans.forEach((s,i)=> s.classList.toggle("lit", i < lit));
-  });
-}
-
-/* ---------------------------------------------------------- *
- * 3. Ticker marquee — 50px/s, content duplicated for loop
- * ---------------------------------------------------------- */
-document.querySelectorAll(".ticker-track").forEach(track=>{
-  const items = [...track.children];
-  // duplicate until we cover 2x viewport width
-  let w = track.scrollWidth;
-  while(w < innerWidth * 2.2){
-    items.forEach(it=> track.appendChild(it.cloneNode(true)));
-    w = track.scrollWidth;
-  }
-  if(reduced) return;
-  const half = track.scrollWidth / 2;
-  let x = 0, last = performance.now();
-  function tick(now){
-    const dt = (now - last) / 1000; last = now;
-    x -= 50 * dt;                         // 50 px per second, leftward
-    if(-x >= half) x += half;
-    track.style.transform = `translateX(${x}px)`;
-    requestAnimationFrame(tick);
-  }
-  requestAnimationFrame(tick);
-});
-
-/* ---------------------------------------------------------- *
- * 4. Count-up stats
- * ---------------------------------------------------------- */
-const cntIO = new IntersectionObserver((ents)=>{
-  ents.forEach(e=>{
-    if(!e.isIntersecting) return;
-    cntIO.unobserve(e.target);
-    const el   = e.target;
-    const end  = parseFloat(el.dataset.count);
-    const pre  = el.dataset.prefix || "";
-    const suf  = el.dataset.suffix || "";
-    const t0   = performance.now(), dur = 1600;
-    function step(now){
-      let p = Math.min(1, (now - t0) / dur);
-      p = 1 - Math.pow(1 - p, 3);         // ease-out cubic
-      el.textContent = pre + Math.round(end * p) + suf;
-      if(p < 1) requestAnimationFrame(step);
-    }
-    if(reduced){ el.textContent = pre + end + suf; return; }
-    requestAnimationFrame(step);
-  });
-},{ threshold:.5 });
-document.querySelectorAll("[data-count]").forEach(el=> cntIO.observe(el));
-
-/* ---------------------------------------------------------- *
- * 5. How-it-works: active step sync + sticky visual
- * ---------------------------------------------------------- */
-const steps  = [...document.querySelectorAll(".step")];
-const slides = [...document.querySelectorAll(".hv-slide")];
-function updateSteps(){
-  if(!steps.length) return;
-  const mid = innerHeight * .5;
-  let active = 0;
-  steps.forEach((s,i)=>{
-    if(s.getBoundingClientRect().top < mid) active = i;
-  });
-  steps.forEach((s,i)=> s.classList.toggle("dim", i !== active));
-  slides.forEach((s,i)=> s.classList.toggle("on", i === active));
-}
-
-/* ---------------------------------------------------------- *
- * 6. Services stacking cards — each card eases back as the
- *    next one slides over it
- * ---------------------------------------------------------- */
-const stackCards = [...document.querySelectorAll(".stack-card")];
-let stackTops = [];
-function measureStack(){
-  stackTops = stackCards.map(c => parseFloat(getComputedStyle(c).top) || 0);
-}
-function updateStack(){
-  if(reduced || stackCards.length < 2) return;
-  const last = stackCards.length - 1;
-  stackCards.forEach((card, i)=>{
-    if(i === last) return;
-    const nextTop = stackCards[i + 1].getBoundingClientRect().top;
-    const start = innerHeight, end = stackTops[i + 1];
-    const p = Math.min(1, Math.max(0, (start - nextTop) / (start - end)));
-    card.style.transform = "scale(" + (1 - p * .05).toFixed(4) + ")";
-  });
-}
-
-/* ---------------------------------------------------------- *
- * 7. Hero dashboard settles flat as it scrolls into view.
- *    transform-origin is the top edge, so the element's own
- *    top stays put and can be measured while it tilts.
- * ---------------------------------------------------------- */
-const dash = document.querySelector(".dash");
-function updateTilt(){
-  if(!dash || reduced) return;
-  const top = dash.getBoundingClientRect().top;
-  const start = innerHeight * .95, end = innerHeight * .2;
-  const p = Math.min(1, Math.max(0, (start - top) / (start - end)));
-  const e = 1 - Math.pow(1 - p, 2);
-  const tilt = innerWidth < 860 ? 8 : 16;
-  dash.style.transform = "perspective(1600px) rotateX(" + ((1 - e) * tilt).toFixed(2) +
-                         "deg) scale(" + (.94 + e * .06).toFixed(4) + ")";
-}
-
-/* ---------------------------------------------------------- *
- * 8. Feature photos drift a little slower than the page.
- *    Measured from the parent so the transform doesn't feed
- *    back into its own position.
- * ---------------------------------------------------------- */
-const lifts = [...document.querySelectorAll("[data-lift]")];
-function updateLift(){
-  if(!lifts.length) return;
-  const off = reduced || innerWidth < 860;
-  lifts.forEach(el=>{
-    if(off){ el.style.transform = ""; return; }
-    const r = el.parentElement.getBoundingClientRect();
-    const offset = (r.top + r.height / 2 - innerHeight / 2) / innerHeight;
-    el.style.transform = "translate3d(0," + (offset * -44).toFixed(1) + "px,0)";
-  });
-}
-
-/* ---------------------------------------------------------- *
- * 9. Smooth scrolling (Lenis) + the scroll driver
- * ---------------------------------------------------------- */
-const navEl = document.querySelector(".nav");
-function updateAll(){
-  updateReveals();
-  updateSteps();
-  updateStack();
-  updateTilt();
-  updateLift();
-  if(navEl) navEl.classList.toggle("scrolled", scrollY > 24);
-}
-
-let lenis = null;
-let closeMenuForNav = null;
-if(!reduced && typeof Lenis === "function"){
-  lenis = new Lenis({ lerp:.075, wheelMultiplier:.95, smoothWheel:true });
-  lenis.on("scroll", updateAll);
-  requestAnimationFrame(function raf(t){ lenis.raf(t); requestAnimationFrame(raf); });
+/* ---------------------------------------------------------------
+ * 2. Entrance reveals
+ * --------------------------------------------------------------- */
+var revealables=$$(".rv,.rvb,.up");
+if("IntersectionObserver" in window && !reduced){
+  var io=new IntersectionObserver(function(es){
+    es.forEach(function(e){ if(e.isIntersecting){ e.target.classList.add("in"); io.unobserve(e.target); } });
+  },{threshold:.25,rootMargin:"0px 0px -8% 0px"});
+  revealables.forEach(function(el){ io.observe(el); });
 }else{
-  let ticking = false;
-  addEventListener("scroll", ()=>{
-    if(ticking) return;
-    ticking = true;
-    requestAnimationFrame(()=>{ updateAll(); ticking = false; });
-  }, { passive:true });
+  revealables.forEach(function(el){ el.classList.add("in"); });
 }
-addEventListener("resize", ()=>{ measureStack(); updateAll(); });
-measureStack();
-updateAll();
 
-document.querySelectorAll('a[href^="#"]').forEach(a=>{
-  a.addEventListener("click", e=>{
-    const hash = a.getAttribute("href");
-    if(hash.length < 2) return;
-    const target = hash === "#top" ? 0 : document.querySelector(hash);
-    if(target === null) return;
+/* ---------------------------------------------------------------
+ * 3. Lenis smooth scroll
+ * --------------------------------------------------------------- */
+var lenis=null;
+if(!reduced && typeof Lenis==="function"){
+  lenis=new Lenis({lerp:.1,smoothWheel:true,wheelMultiplier:1});
+}
+
+/* ---------------------------------------------------------------
+ * 4. Scroll-transform engine
+ *    data-sx="y:60;rotate:4;scale:1.12;x:-40"  = the FROM state.
+ *    data-sx-range="0.9"  how much of the viewport the move takes.
+ *    data-sx-once         stop updating once settled.
+ *    Progress 0 at first sight -> 1 when settled.
+ * --------------------------------------------------------------- */
+/* media columns ride slower than the copy beside them */
+$$(".row-media .photo, .showcase-card .photo").forEach(function(f){
+  if(!f.hasAttribute("data-sx")){ f.setAttribute("data-sx","y:52"); f.setAttribute("data-sx-range","1.1"); }
+});
+var sxEls=$$("[data-sx]").map(function(el){
+  var spec={}, raw=el.getAttribute("data-sx")||"";
+  raw.split(";").forEach(function(pair){
+    var kv=pair.split(":"); if(kv.length!==2) return;
+    spec[kv[0].trim()]=parseFloat(kv[1]);
+  });
+  return {
+    el:el, spec:spec,
+    range:parseFloat(el.getAttribute("data-sx-range"))||.85,
+    once:el.hasAttribute("data-sx-once"),
+    done:false, top:0, h:0, p:-1
+  };
+});
+/* every photo drifts against the page unless it opts out */
+$$(".photo img").forEach(function(im){
+  if(im.closest(".photo.shot")) return;
+  if(!im.hasAttribute("data-par") && !im.closest("[data-no-par]")) im.setAttribute("data-par",".05");
+});
+/* parallax: data-par="0.18" moves the element against the page */
+var parEls=$$("[data-par]").map(function(el){
+  return {el:el,k:parseFloat(el.getAttribute("data-par"))||.15,top:0,h:0};
+});
+/* scroll-scaled showcase: data-grow="0.6,1.08" */
+var growEls=$$("[data-grow]").map(function(el){
+  var a=(el.getAttribute("data-grow")||"0.7,1").split(",");
+  return {el:el,from:parseFloat(a[0]),to:parseFloat(a[1]),top:0,h:0};
+});
+
+function measure(){
+  var sy=window.scrollY||window.pageYOffset;
+  sxEls.forEach(function(o){ var r=o.el.getBoundingClientRect(); o.top=r.top+sy; o.h=r.height; });
+  parEls.forEach(function(o){ var r=o.el.getBoundingClientRect(); o.top=r.top+sy; o.h=r.height; });
+  growEls.forEach(function(o){ var r=o.el.getBoundingClientRect(); o.top=r.top+sy; o.h=r.height; });
+}
+
+function paint(sy){
+  var vh=window.innerHeight;
+  /* --- all reads already done in measure(); this pass only writes --- */
+  for(var i=0;i<sxEls.length;i++){
+    var o=sxEls[i];
+    if(o.once && o.done) continue;
+    var startY=o.top-vh;                     /* element first touches viewport */
+    var dist=vh*o.range;
+    var p=clamp((sy-startY)/dist);
+    if(p===o.p) continue;
+    o.p=p;
+    var inv=1-p, s=o.spec, t="";
+    if(s.x||s.y) t+="translate3d("+((s.x||0)*inv).toFixed(2)+"px,"+((s.y||0)*inv).toFixed(2)+"px,0) ";
+    if(s.rotate) t+="rotate("+((s.rotate)*inv).toFixed(3)+"deg) ";
+    if(s.scale) t+="scale("+(1+(s.scale-1)*inv).toFixed(4)+") ";
+    o.el.style.transform=t||"none";
+    if(s.opacity!==undefined) o.el.style.opacity=(s.opacity+(1-s.opacity)*p).toFixed(3);
+    if(p>=1 && o.once) o.done=true;
+  }
+  for(var j=0;j<parEls.length;j++){
+    var q=parEls[j];
+    var mid=q.top+q.h/2-(sy+vh/2);
+    var off=mid*q.k*-1, cap=q.h*.055;
+    if(off>cap) off=cap; else if(off<-cap) off=-cap;
+    q.el.style.transform="translate3d(0,"+off.toFixed(2)+"px,0)";
+  }
+  for(var k=0;k<growEls.length;k++){
+    var g=growEls[k];
+    var gp=clamp((sy+vh-g.top)/(vh*.9));
+    g.el.style.transform="scale("+(g.from+(g.to-g.from)*gp).toFixed(4)+")";
+  }
+}
+
+var ticking=false, lastY=-1;
+function frame(){
+  var sy=window.scrollY||window.pageYOffset;
+  if(sy!==lastY){ lastY=sy; paint(sy); }
+  ticking=false;
+}
+function onScroll(){ if(!ticking){ ticking=true; requestAnimationFrame(frame); } }
+
+if(!reduced && (sxEls.length||parEls.length||growEls.length)){
+  measure(); paint(window.scrollY||0);
+  addEventListener("scroll",onScroll,{passive:true});
+  addEventListener("resize",function(){ measure(); lastY=-1; onScroll(); });
+  addEventListener("load",function(){ measure(); lastY=-1; onScroll(); });
+}
+if(lenis){
+  lenis.on("scroll",onScroll);
+  requestAnimationFrame(function raf(t){ lenis.raf(t); requestAnimationFrame(raf); });
+}
+
+/* ---------------------------------------------------------------
+ * 5. Counters
+ * --------------------------------------------------------------- */
+$$("[data-count]").forEach(function(el){
+  var target=parseFloat(el.getAttribute("data-count"));
+  var suffix=el.getAttribute("data-suffix")||"";
+  var dec=parseInt(el.getAttribute("data-dec")||"0",10);
+  if(reduced || !("IntersectionObserver" in window)){ el.textContent=target.toFixed(dec)+suffix; return; }
+  el.textContent="0"+suffix;
+  var ob=new IntersectionObserver(function(es){
+    es.forEach(function(e){
+      if(!e.isIntersecting) return;
+      ob.unobserve(el);
+      var t0=performance.now(), dur=1800;
+      (function step(now){
+        var p=clamp((now-t0)/dur);
+        var e2=1-Math.pow(1-p,3);
+        el.textContent=(target*e2).toFixed(dec)+suffix;
+        if(p<1) requestAnimationFrame(step);
+      })(t0);
+    });
+  },{threshold:.6});
+  ob.observe(el);
+});
+
+/* ---------------------------------------------------------------
+ * 6. Logo marquee — speed measured from the real track width
+ * --------------------------------------------------------------- */
+$$(".marq").forEach(function(m){
+  var track=$(".marq-track",m); if(!track) return;
+  track.innerHTML+=track.innerHTML;
+  var speed=parseFloat(m.getAttribute("data-speed"))||60;
+  var w=track.scrollWidth/2;
+  if(reduced||!w) return;
+  var x=0,last=performance.now(),boost=0,prevY=window.scrollY||0;
+  addEventListener("scroll",function(){
+    var y=window.scrollY||0;
+    boost=clamp(Math.abs(y-prevY)*7,0,420); prevY=y;
+  },{passive:true});
+  (function tick(now){
+    var dt=Math.min((now-last)/1000,.05); last=now;
+    x-=(speed+boost)*dt; if(x<=-w) x+=w;
+    boost*=.92;
+    track.style.transform="translate3d("+x.toFixed(2)+"px,0,0)";
+    requestAnimationFrame(tick);
+  })(last);
+});
+
+/* ---------------------------------------------------------------
+ * 7. Sticky rail scroll-spy
+ * --------------------------------------------------------------- */
+$$(".rail-wrap").forEach(function(wrap){
+  var btns=$$(".rail button",wrap), cards=$$(".rail-cards > *",wrap);
+  if(!btns.length||btns.length!==cards.length) return;
+  function activate(i){ btns.forEach(function(b,k){ b.classList.toggle("on",k===i); }); }
+  activate(0);
+  if(!("IntersectionObserver" in window)) return;
+  var spy=new IntersectionObserver(function(es){
+    es.forEach(function(e){ if(e.isIntersecting) activate(cards.indexOf(e.target)); });
+  },{rootMargin:"-45% 0px -45% 0px"});
+  cards.forEach(function(c){ spy.observe(c); });
+  btns.forEach(function(b,i){ b.addEventListener("click",function(){
+    var y=cards[i].getBoundingClientRect().top+(window.scrollY||0)-140;
+    if(lenis) lenis.scrollTo(y,{duration:1.1}); else window.scrollTo({top:y,behavior:"smooth"});
+  }); });
+});
+
+/* ---------------------------------------------------------------
+ * 8. Accordions
+ * --------------------------------------------------------------- */
+$$(".qa").forEach(function(qa){
+  var btn=$("button",qa), ans=$(".ans",qa);
+  if(!btn||!ans) return;
+  btn.setAttribute("aria-expanded","false");
+  btn.addEventListener("click",function(){
+    var open=qa.classList.toggle("open");
+    btn.setAttribute("aria-expanded",String(open));
+    ans.style.height=open?ans.firstElementChild.offsetHeight+"px":"0px";
+  });
+});
+
+/* ---------------------------------------------------------------
+ * 9. Nav: mega menu, mobile sheet, scroll-spy
+ * --------------------------------------------------------------- */
+var nav=$("#nav"), shell=$(".nav-shell"), mega=$("#mega"), burger=$(".burger"), panel=$("#nav-panel");
+if(mega && shell){
+  var megaIn=$(".mega-in",mega), cols=$$(".mega-col",mega), deskQ=matchMedia("(min-width:1101px)");
+  var tO,tC,open=false;
+  function setMega(v){
+    if(v&&!deskQ.matches) return;
+    if(open===v) return; open=v;
+    nav.classList.toggle("mega-open",v);
+    mega.style.height=v?megaIn.offsetHeight+"px":"0px";
+    if(!v) cols.forEach(function(c){ c.classList.remove("dim"); });
+  }
+  var links=$(".nav-links");
+  if(links) links.addEventListener("mouseenter",function(){ clearTimeout(tC); clearTimeout(tO); tO=setTimeout(function(){setMega(true)},70); });
+  mega.addEventListener("mouseenter",function(){ clearTimeout(tC); });
+  shell.addEventListener("mouseleave",function(){ clearTimeout(tO); clearTimeout(tC); tC=setTimeout(function(){setMega(false)},160); });
+  shell.addEventListener("focusin",function(){ clearTimeout(tC); setMega(true); });
+  shell.addEventListener("focusout",function(e){ if(!shell.contains(e.relatedTarget)) setMega(false); });
+  $$(".nav-links [data-mega]").forEach(function(a){
+    a.addEventListener("mouseenter",function(){ cols.forEach(function(c){ c.classList.toggle("dim",c.dataset.mega!==a.dataset.mega); }); });
+    a.addEventListener("mouseleave",function(){ cols.forEach(function(c){ c.classList.remove("dim"); }); });
+  });
+  mega.addEventListener("click",function(e){ if(e.target.closest("a")) setMega(false); });
+  addEventListener("keydown",function(e){ if(e.key==="Escape") setMega(false); });
+  deskQ.addEventListener("change",function(){ setMega(false); });
+}
+if(burger && panel && nav){
+  var navOpen=false;
+  var mRows=$$(".mrow[aria-expanded]",panel);
+  function setNav(v){
+    if(navOpen===v) return; navOpen=v;
+    nav.classList.toggle("open",v);
+    burger.setAttribute("aria-expanded",String(v));
+    burger.setAttribute("aria-label",v?"Close menu":"Open menu");
+    document.body.style.overflow=v?"hidden":"";
+    if(lenis){ v?lenis.stop():lenis.start(); }
+    if(!v) setTimeout(function(){ mRows.forEach(function(r){ r.setAttribute("aria-expanded","false"); r.nextElementSibling.style.height="0px"; }); },320);
+  }
+  burger.addEventListener("click",function(){ setNav(!navOpen); });
+  addEventListener("keydown",function(e){ if(e.key==="Escape"&&navOpen) setNav(false); });
+  matchMedia("(min-width:1101px)").addEventListener("change",function(e){ if(e.matches) setNav(false); });
+  panel.addEventListener("click",function(e){ if(e.target.closest("a")) setNav(false); });
+  mRows.forEach(function(row){
+    var sub=row.nextElementSibling;
+    row.addEventListener("click",function(){
+      var v=row.getAttribute("aria-expanded")!=="true";
+      mRows.forEach(function(o){ if(o!==row){ o.setAttribute("aria-expanded","false"); o.nextElementSibling.style.height="0px"; } });
+      row.setAttribute("aria-expanded",String(v));
+      sub.style.height=v?sub.firstElementChild.offsetHeight+"px":"0px";
+    });
+  });
+}
+
+/* ---------------------------------------------------------------
+ * 10. In-page anchors clear the nav
+ * --------------------------------------------------------------- */
+document.addEventListener("click",function(e){
+  var a=e.target.closest('a[href^="#"]'); if(!a) return;
+  var id=a.getAttribute("href"); if(id==="#"||id.length<2) return;
+  var t=document.querySelector(id); if(!t) return;
+  e.preventDefault();
+  var y=t.getBoundingClientRect().top+(window.scrollY||0)-110;
+  if(lenis) lenis.scrollTo(y,{duration:1.2}); else window.scrollTo({top:y,behavior:"smooth"});
+});
+
+/* ---------------------------------------------------------------
+ * 11. Contact form — mockup, nothing is sent
+ * --------------------------------------------------------------- */
+var cform=$("#cform");
+if(cform){
+  var need=$("#f-need"), note=$("#support-note"), status=$("#form-status"),
+      msgLbl=$("#f-msg-label"), send=$("#f-send"), done=$("#form-done"),
+      again=$("#form-again"), sup=$$(".support-only",cform);
+  var MODES={
+    consultation:{label:"What would you like to talk about?",send:"Send enquiry",
+      title:"Thanks, we have your details",body:"The CRT team will pick this up and come back to you."},
+    support:{label:"What is happening?",send:"Raise a support ticket",
+      title:"Your ticket is with the helpdesk",body:"Our support team will follow up on the details you gave us."},
+    other:{label:"How can we help?",send:"Send enquiry",
+      title:"Thanks, we have your details",body:"The CRT team will pick this up and come back to you."}
+  };
+  function sync(){
+    var m=MODES[need.value]||MODES.other, isSup=need.value==="support";
+    if(note) note.hidden=!isSup;
+    sup.forEach(function(f){ f.hidden=!isSup; });
+    if(msgLbl) msgLbl.textContent=m.label;
+    if(send) send.textContent=m.send;
+    var clone=send&&send.parentElement.querySelector(".lbl.clone");
+    if(clone) clone.textContent=m.send;
+  }
+  need.addEventListener("change",sync); sync();
+  cform.addEventListener("submit",function(e){
     e.preventDefault();
-    if(closeMenuForNav) closeMenuForNav();
-    if(lenis){
-      lenis.scrollTo(target, { offset: target === 0 ? 0 : -84, duration: 1.4 });
-    }else{
-      const y = target === 0 ? 0 : target.getBoundingClientRect().top + scrollY - 84;
-      scrollTo({ top:y, behavior: reduced ? "auto" : "smooth" });
-    }
+    var missing=["f-name","f-email"].filter(function(id){ return !$("#"+id).value.trim(); });
+    if(missing.length){ status.textContent="Please add your name and work email."; $("#"+missing[0]).focus(); return; }
+    var m=MODES[need.value]||MODES.other;
+    $("#done-title").textContent=m.title; $("#done-body").textContent=m.body;
+    cform.hidden=true; done.hidden=false;
   });
-});
-
-/* ---------------------------------------------------------- *
- * 10. FAQ accordion
- * ---------------------------------------------------------- */
-document.querySelectorAll(".faq-item").forEach((item, i)=>{
-  const q = item.querySelector(".faq-q");
-  const a = item.querySelector(".faq-a");
-  a.id = a.id || "faq-a-" + i;
-  q.setAttribute("aria-expanded", "false");
-  q.setAttribute("aria-controls", a.id);
-  const collapse = (o)=>{
-    const p = o.querySelector(".faq-a");
-    p.style.maxHeight = p.scrollHeight + "px";   // pin current height first
-    requestAnimationFrame(()=> p.style.maxHeight = "0px");
-    o.classList.remove("open");
-    o.querySelector(".faq-q").setAttribute("aria-expanded", "false");
-  };
-  a.addEventListener("transitionend", ()=>{
-    // let open answers reflow freely after the animation
-    if(item.classList.contains("open")) a.style.maxHeight = "none";
-  });
-  q.addEventListener("click", ()=>{
-    const open = item.classList.contains("open");
-    document.querySelectorAll(".faq-item.open").forEach(collapse);
-    if(!open){
-      item.classList.add("open");
-      q.setAttribute("aria-expanded", "true");
-      a.style.maxHeight = a.scrollHeight + "px";
-    }
-  });
-});
-
-/* ---------------------------------------------------------- *
- * 11. Video lightbox — the YouTube player is only injected on
- *    click, so nothing is requested (and no cookies are set)
- *    until a visitor actually chooses to watch.
- * ---------------------------------------------------------- */
-const lb = document.querySelector(".lightbox");
-if(lb){
-  const stage    = lb.querySelector(".lb-inner");
-  const fallback = stage.innerHTML;
-  let lastTrigger = null;
-
-  const open = (trigger)=>{
-    const id = trigger.dataset.video;
-    if(id){
-      // data-start skips a video's intro; the scrubber still shows the full clip
-      const start = parseInt(trigger.dataset.start, 10);
-      const f = document.createElement("iframe");
-      f.src = "https://www.youtube-nocookie.com/embed/" + id +
-              "?autoplay=1&rel=0&modestbranding=1&playsinline=1" +
-              (start > 0 ? "&start=" + start : "");
-      f.title = trigger.getAttribute("aria-label") || "Video";
-      f.allow = "accelerometer; autoplay; encrypted-media; picture-in-picture; web-share";
-      f.allowFullscreen = true;
-      f.setAttribute("style","width:100%;height:100%;border:0;display:block");
-      stage.replaceChildren(f);
-    }
-    lastTrigger = trigger;
-    lb.classList.add("open");
-    if(lenis) lenis.stop(); else document.documentElement.style.overflow = "hidden";
-    lb.querySelector(".lb-close").focus();
-  };
-
-  const close = ()=>{
-    lb.classList.remove("open");
-    if(lenis) lenis.start(); else document.documentElement.style.overflow = "";
-    // swapping the iframe out is what actually stops playback
-    setTimeout(()=>{ stage.innerHTML = fallback; }, 360);
-    if(lastTrigger) lastTrigger.focus();
-  };
-
-  document.querySelectorAll("[data-lightbox]").forEach(btn=>{
-    btn.addEventListener("click", ()=> open(btn));
-    btn.addEventListener("keydown", e=>{
-      if(e.key === "Enter" || e.key === " "){ e.preventDefault(); open(btn); }
-    });
-  });
-  lb.querySelector(".lb-close").addEventListener("click", close);
-  lb.addEventListener("click", e=>{ if(e.target === lb) close(); });
-  addEventListener("keydown", e=>{ if(e.key === "Escape" && lb.classList.contains("open")) close(); });
-}
-
-/* ---------------------------------------------------------- *
- * 12. Small-screen menu sheet
- * ---------------------------------------------------------- */
-const burger = document.querySelector(".nav-burger");
-const sheet  = document.getElementById("mobile-menu");
-if(burger && sheet){
-  const root  = document.documentElement;
-  const scrim = document.querySelector(".menu-scrim");
-  const links = [...sheet.querySelectorAll(".mm-links a")];
-  const outside = [document.querySelector("main"), document.querySelector("footer")].filter(Boolean);
-  let isOpen = false;
-
-  const markCurrent = ()=>{
-    const line = innerHeight * .4;
-    let current = null;
-    links.forEach(a=>{
-      const sec = document.querySelector(a.getAttribute("href"));
-      if(sec && sec.getBoundingClientRect().top <= line) current = a;
-    });
-    links.forEach(a=>{
-      const on = a === current;
-      a.classList.toggle("is-active", on);
-      if(on) a.setAttribute("aria-current", "location"); else a.removeAttribute("aria-current");
-    });
-  };
-
-  const open = ()=>{
-    if(isOpen) return;
-    isOpen = true;
-    markCurrent();
-    root.classList.add("menu-open");
-    burger.classList.add("open");
-    burger.setAttribute("aria-expanded", "true");
-    burger.setAttribute("aria-label", "Close menu");
-    outside.forEach(el => el.inert = true);
-    if(lenis) lenis.stop(); else root.style.overflow = "hidden";
-  };
-
-  const close = ({ restoreFocus = true } = {})=>{
-    if(!isOpen) return;
-    isOpen = false;
-    root.classList.remove("menu-open");
-    burger.classList.remove("open");
-    burger.setAttribute("aria-expanded", "false");
-    burger.setAttribute("aria-label", "Open menu");
-    outside.forEach(el => el.inert = false);
-    if(lenis) lenis.start(); else root.style.overflow = "";
-    if(restoreFocus) burger.focus({ preventScroll:true });
-  };
-  closeMenuForNav = ()=> close({ restoreFocus:false });
-
-  burger.addEventListener("click", ()=> isOpen ? close() : open());
-  if(scrim) scrim.addEventListener("click", ()=> close());
-
-  addEventListener("keydown", e=>{
-    if(!isOpen) return;
-    if(e.key === "Escape"){ e.preventDefault(); close(); return; }
-    if(e.key !== "Tab") return;
-    // keep focus on the X and the sheet while it is open
-    const stops = [burger, ...sheet.querySelectorAll("a[href], button")];
-    const first = stops[0], last = stops[stops.length - 1];
-    if(e.shiftKey && document.activeElement === first){ e.preventDefault(); last.focus(); }
-    else if(!e.shiftKey && document.activeElement === last){ e.preventDefault(); first.focus(); }
-  });
-
-  matchMedia("(min-width: 941px)").addEventListener("change", ev=>{
-    if(ev.matches) close({ restoreFocus:false });
+  if(again) again.addEventListener("click",function(){
+    cform.reset(); status.textContent=""; sync(); done.hidden=true; cform.hidden=false;
   });
 }
-
-/* ---------------------------------------------------------- *
- * 13. Dot-matrix LED art
- *     data-dot="glyph" canvases — draws the glyph as a field
- *     of glowing dots, brighter on card hover.
- * ---------------------------------------------------------- */
-const GLYPHS = {
-  // each glyph painted on a 30x20 grid via canvas strokes
-  compass:(g)=>{ g.arc(15,10,7.2,0,Math.PI*2); g.moveTo(18.5,6.5); g.lineTo(16.4,11.4); g.lineTo(11.5,13.5); g.lineTo(13.6,8.6); g.closePath(); },
-  rocket:(g)=>{ g.moveTo(9,16); g.lineTo(15,3.5); g.lineTo(21,16); g.moveTo(11.4,11); g.lineTo(18.6,11); g.moveTo(15,16); g.lineTo(15,18.5); },
-  shield:(g)=>{ g.moveTo(15,3); g.lineTo(22,6); g.lineTo(22,11); g.quadraticCurveTo(22,16,15,18.5); g.quadraticCurveTo(8,16,8,11); g.lineTo(8,6); g.closePath(); g.moveTo(12,10.5); g.lineTo(14.4,13); g.lineTo(18.6,8); },
-  chat:(g)=>{ g.moveTo(7.5,5); g.lineTo(22.5,5); g.lineTo(22.5,13.5); g.lineTo(13,13.5); g.lineTo(9.5,17); g.lineTo(9.5,13.5); g.lineTo(7.5,13.5); g.closePath(); },
-  gear:(g)=>{ g.arc(15,10.5,4.4,0,Math.PI*2); g.moveTo(15,3.4); g.lineTo(15,5.6); g.moveTo(15,15.4); g.lineTo(15,17.6); g.moveTo(8,10.5); g.lineTo(10.2,10.5); g.moveTo(19.8,10.5); g.lineTo(22,10.5); g.moveTo(10.1,5.6); g.lineTo(11.6,7.1); g.moveTo(18.4,13.9); g.lineTo(19.9,15.4); g.moveTo(19.9,5.6); g.lineTo(18.4,7.1); g.moveTo(11.6,13.9); g.lineTo(10.1,15.4); },
-  wrench:(g)=>{ g.moveTo(20.5,4.5); g.quadraticCurveTo(23,7,21,9.5); g.quadraticCurveTo(19,11.5,16.5,10.5); g.lineTo(10,17); g.quadraticCurveTo(8.5,18.5,7,17); g.quadraticCurveTo(5.5,15.5,7,14); g.lineTo(13.5,7.5); g.quadraticCurveTo(12.5,5,14.5,3); g.quadraticCurveTo(16.5,1.5,18.5,2.5); g.lineTo(16,5); g.lineTo(19,8); g.closePath(); },
-  arrow:(g)=>{ g.moveTo(7,15.5); g.lineTo(13,9.5); g.lineTo(16.5,13); g.lineTo(23,6.5); g.moveTo(18.5,6.5); g.lineTo(23,6.5); g.lineTo(23,11); },
-  chart:(g)=>{ g.moveTo(8,17); g.lineTo(8,11); g.moveTo(13,17); g.lineTo(13,7); g.moveTo(18,17); g.lineTo(18,12.5); g.moveTo(23,17); g.lineTo(23,4.5); },
-  cap:(g)=>{ g.moveTo(15,4.5); g.lineTo(24,9); g.lineTo(15,13.5); g.lineTo(6,9); g.closePath(); g.moveTo(10.5,11.3); g.lineTo(10.5,15); g.quadraticCurveTo(15,18,19.5,15); g.lineTo(19.5,11.3); },
-  headset:(g)=>{ g.moveTo(8.5,14.5); g.lineTo(8.5,10.5); g.quadraticCurveTo(8.5,4,15,4); g.quadraticCurveTo(21.5,4,21.5,10.5); g.lineTo(21.5,14.5); g.moveTo(8.5,11.5); g.lineTo(6.8,12); g.lineTo(6.8,15); g.lineTo(8.5,15.5); g.closePath(); g.moveTo(21.5,11.5); g.lineTo(23.2,12); g.lineTo(23.2,15); g.lineTo(21.5,15.5); g.closePath(); g.moveTo(21.5,15.5); g.quadraticCurveTo(21,18.2,17,18.2); },
-  cloud:(g)=>{ g.moveTo(10,15.5); g.quadraticCurveTo(6,15.5,6,12); g.quadraticCurveTo(6,8.8,9.4,8.6); g.quadraticCurveTo(10.4,4.5,15,4.5); g.quadraticCurveTo(19.6,4.5,20.6,8.6); g.quadraticCurveTo(24,8.8,24,12); g.quadraticCurveTo(24,15.5,20,15.5); g.closePath(); },
-  doc:(g)=>{ g.moveTo(9.5,3.5); g.lineTo(17.5,3.5); g.lineTo(21,7); g.lineTo(21,17.5); g.lineTo(9.5,17.5); g.closePath(); g.moveTo(12,9); g.lineTo(18.5,9); g.moveTo(12,12); g.lineTo(18.5,12); g.moveTo(12,15); g.lineTo(16,15); },
-};
-
-function drawDots(cv, hover){
-  const glyph = GLYPHS[cv.dataset.dot];
-  if(!glyph) return;
-  const W = cv.clientWidth  || 300;
-  const H = cv.clientHeight || 160;
-  const dpr = Math.min(devicePixelRatio || 1, 2);
-  cv.width = W * dpr; cv.height = H * dpr;
-  const ctx = cv.getContext("2d");
-  ctx.scale(dpr, dpr);
-
-  // 1) paint glyph on hidden low-res grid
-  const gw = 60, gh = 40;
-  const off = document.createElement("canvas");
-  off.width = gw; off.height = gh;
-  const g = off.getContext("2d");
-  g.scale(2, 2);
-  g.strokeStyle = "#fff"; g.lineWidth = 2.1; g.lineCap = "round"; g.lineJoin = "round";
-  g.beginPath(); glyph(g); g.stroke();
-  const data = g.getImageData(0, 0, gw, gh).data;
-
-  // 2) rasterise as LED dots
-  const cell = Math.min(W / gw, H / gh);
-  const ox = (W - cell * gw) / 2, oy = (H - cell * gh) / 2;
-  for(let y = 0; y < gh; y++){
-    for(let x = 0; x < gw; x++){
-      const a = data[(y * gw + x) * 4 + 3] / 255;
-      const cxp = ox + x * cell + cell / 2;
-      const cyp = oy + y * cell + cell / 2;
-      if(a > .12){
-        ctx.fillStyle = hover
-          ? `rgba(0,43,93,${.4 + a * .6})`
-          : `rgba(0,122,185,${.28 + a * .6})`;
-        ctx.beginPath(); ctx.arc(cxp, cyp, cell * .32, 0, Math.PI * 2); ctx.fill();
-      }else if((x + y) % 2 === 0){
-        ctx.fillStyle = "rgba(0,122,185,.09)";
-        ctx.beginPath(); ctx.arc(cxp, cyp, cell * .2, 0, Math.PI * 2); ctx.fill();
-      }
-    }
-  }
-}
-
-const dotCanvases = [...document.querySelectorAll("canvas[data-dot]")];
-dotCanvases.forEach(cv=>{
-  requestAnimationFrame(()=> drawDots(cv, false));
-  const host = cv.closest(".ind-card");
-  if(host){
-    host.addEventListener("mouseenter", ()=> drawDots(cv, true));
-    host.addEventListener("mouseleave", ()=> drawDots(cv, false));
-  }
-});
-let resizeT;
-addEventListener("resize", ()=>{
-  clearTimeout(resizeT);
-  resizeT = setTimeout(()=> dotCanvases.forEach(cv=> drawDots(cv, false)), 180);
-});
-
-/* ---------------------------------------------------------- *
- * 14. Orbit satellites — JS-driven so icons stay upright
- *     (ring circles are rotation-invariant; only sats move)
- * ---------------------------------------------------------- */
-const orbits = [];
-document.querySelectorAll(".ring").forEach(ring=>{
-  const speed = parseFloat(ring.dataset.speed || "4");   // deg per second
-  const sats = [...ring.querySelectorAll(".sat")];
-  const n = sats.length;
-  sats.forEach((sat, i)=>{
-    const offset = (360 / n) * i + (parseFloat(ring.dataset.phase) || 0);
-    const wrap = document.createElement("div");
-    wrap.style.cssText = "position:absolute;inset:0;pointer-events:none;";
-    ring.appendChild(wrap);
-    wrap.appendChild(sat);
-    sat.style.pointerEvents = "auto";
-    const inner = sat.firstElementChild;
-    if(inner){ inner.style.display = "grid"; inner.style.placeItems = "center"; }
-    orbits.push({ wrap, inner, offset, speed });
-  });
-});
-if(orbits.length && !reduced){
-  let orbitVisible = false;
-  const stage = document.querySelector(".orbit-stage");
-  new IntersectionObserver(es=> es.forEach(e=> orbitVisible = e.isIntersecting),
-    { rootMargin:"120px" }).observe(stage);
-  const t0 = performance.now();
-  (function orbitTick(now){
-    if(orbitVisible){
-      const t = (now - t0) / 1000;
-      orbits.forEach(o=>{
-        const a = o.offset + o.speed * t;
-        o.wrap.style.transform = "rotate(" + a + "deg)";
-        if(o.inner) o.inner.style.transform = "rotate(" + (-a) + "deg)";
-      });
-    }
-    requestAnimationFrame(orbitTick);
-  })(t0);
-}
-
-/* ---------------------------------------------------------- *
- * 15. Event ribbon carousel
- * ---------------------------------------------------------- */
-document.querySelectorAll(".events").forEach(sec=>{
-  const rail = sec.querySelector(".ev-rail");
-  const prev = sec.querySelector('[data-ev="prev"]');
-  const next = sec.querySelector('[data-ev="next"]');
-  if(!rail || !prev || !next) return;
-  const step = ()=>{
-    const card = rail.querySelector(".ev-card");
-    const gap  = parseFloat(getComputedStyle(rail).gap) || 20;
-    return card ? card.getBoundingClientRect().width + gap : rail.clientWidth * .8;
-  };
-  const sync = ()=>{
-    const max = rail.scrollWidth - rail.clientWidth - 2;
-    prev.disabled = rail.scrollLeft <= 2;
-    next.disabled = rail.scrollLeft >= max;
-  };
-  prev.addEventListener("click", ()=> rail.scrollBy({left:-step(), behavior:"smooth"}));
-  next.addEventListener("click", ()=> rail.scrollBy({left: step(), behavior:"smooth"}));
-  rail.addEventListener("scroll", sync, {passive:true});
-  addEventListener("resize", sync);
-  sync();
-});
-
 })();

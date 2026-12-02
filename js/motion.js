@@ -1,0 +1,233 @@
+/* CRT Insights v4 — scroll motion layer, after the three references.
+ *
+ *   statement scrub ....... Renaissance: words light up one by one as you read down
+ *   pinned steps .......... Renaissance: sticky process, step list tracks the scroll
+ *   photo zoom-out ........ Renaissance "Image Reveal": 1.16 -> 1 as it enters
+ *   card tilt-in .......... Daylö: cards rise and straighten from a slight angle
+ *   surfaces .............. Daylö: CTA panel and app windows grow 0.9 -> 1
+ *   floating chips ........ Daylö: notes around the product drift with the scroll
+ *   odometer .............. Renaissance: digits roll into place
+ *   expanding columns ..... Labrina: industry photos widen on hover, cycle on their own
+ *   nav hide .............. Renaissance: the bar steps aside on the way down
+ *
+ * Performance: geometry is read once (load, resize, layout change) into plain numbers.
+ * The per-frame pass only reads scrollY and writes transform/opacity, and only when a
+ * value has actually changed. No filters, no blur, nothing that repaints a large area.
+ */
+(function(){
+"use strict";
+var reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+var $  = function(s,c){ return (c||document).querySelector(s); };
+var $$ = function(s,c){ return [].slice.call((c||document).querySelectorAll(s)); };
+var clamp = function(v,a,b){ return v<a?a:(v>b?b:v); };
+var vh = innerHeight, sy = scrollY;
+var absTop = function(el){ var r = el.getBoundingClientRect(); return r.top + scrollY; };
+var desk = matchMedia("(min-width: 901px)");
+
+/* ------------------------------------------------------------ 1. statement scrub */
+var statements = $$("[data-scrub]").map(function(el){
+  var words = el.textContent.replace(/\s+/g," ").trim().split(" ");
+  el.setAttribute("aria-label", words.join(" "));
+  el.innerHTML = words.map(function(w){ return '<span class="sw" aria-hidden="true">'+w+'</span>'; }).join(" ");
+  return { el:el, w:$$(".sw", el), last:[], top:0, h:0 };
+});
+
+/* ------------------------------------------------------------ 2. pinned steps */
+var pins = $$("[data-pinsteps]").map(function(sec){
+  return { sec:sec, track:$(".ps-track",sec), list:$$(".ps-list li",sec), panels:$$(".ps-panel",sec),
+           anchors:$$(".ps-anchor",sec), bar:$(".ps-bar i",sec), n:$$(".ps-panel",sec).length,
+           top:0, len:1, active:-1, lastBar:-1 };
+});
+
+/* ------------------------------------------------------------ 3. photo zoom-out */
+var photos = $$(".photo:not(.shot) img").filter(function(im){
+  return !im.closest(".pinsteps,.xpand,.member,.icard");
+}).map(function(im){ im.style.transition = "none"; return { im:im, fig:im.parentNode, top:0, last:-1 }; });
+
+/* ------------------------------------------------------------ 4. card tilt-in */
+var TILT = [-3, 2.2, -1.6, 2.8, -2.2, 1.6];
+var cards = [];
+$$(".grid").forEach(function(g){
+  if (g.closest(".pinsteps,.xpand")) return;
+  var kids = [].slice.call(g.children).filter(function(k){ return k.matches(".card,article"); });
+  if (kids.length < 3) return;
+  var cols = getComputedStyle(g).gridTemplateColumns.split(" ").length || 1;
+  kids.forEach(function(k, i){
+    k.classList.remove("up");
+    cards.push({ el:k, rot:TILT[i % TILT.length], lag:(i % cols) * 70, top:0, last:-1 });
+  });
+});
+
+/* ------------------------------------------------------------ 5. surfaces */
+var surfs = $$("[data-surf]").map(function(el){
+  return { el:el, from:parseFloat(el.getAttribute("data-surf")) || .9, top:0, last:-1 };
+});
+
+/* ------------------------------------------------------------ 6. floating chips */
+var floats = $$("[data-float]").map(function(el){
+  var a = el.getAttribute("data-float").split(",");
+  return { el:el, k:parseFloat(a[0]) || .05, rot:parseFloat(a[1]) || 0, mid:0, last:"" };
+});
+
+/* ------------------------------------------------------------ geometry, read once */
+function measure(){
+  vh = innerHeight;
+  statements.forEach(function(s){ s.top = absTop(s.el); s.h = s.el.offsetHeight; });
+  pins.forEach(function(p){
+    p.top = absTop(p.track);
+    p.len = Math.max(1, p.track.offsetHeight - vh);
+    if (!desk.matches) {
+      // stacked on a phone: anchors sit on their panels
+      p.anchors.forEach(function(a, i){ if (p.panels[i]) a.style.top = p.panels[i].offsetTop + "px"; });
+    } else {
+      p.anchors.forEach(function(a){ a.style.top = ""; });
+    }
+  });
+  photos.forEach(function(o){ o.top = absTop(o.fig); });
+  cards.forEach(function(o){ o.el.style.transform = ""; o.top = absTop(o.el); o.last = -1; });
+  surfs.forEach(function(o){ var t = o.el.style.transform; o.el.style.transform = ""; o.top = absTop(o.el); o.el.style.transform = t; });
+  floats.forEach(function(o){ var t = o.el.style.transform; o.el.style.transform = ""; var r = o.el.getBoundingClientRect(); o.mid = r.top + scrollY + r.height/2; o.el.style.transform = t; });
+}
+
+/* ------------------------------------------------------------ per frame: writes only */
+function paint(){
+  var y = sy;
+
+  statements.forEach(function(s){
+    // lights from when the paragraph is 15% up the screen until its end reaches 45% from the top
+    var p = clamp((y + vh*0.85 - s.top) / (s.h + vh*0.4), 0, 1);
+    var lit = p * s.w.length * 1.08;
+    for (var i = 0; i < s.w.length; i++){
+      var o = Math.round((0.14 + 0.86 * clamp(lit - i, 0, 1)) * 50) / 50;
+      if (s.last[i] !== o){ s.last[i] = o; s.w[i].style.opacity = o; }
+    }
+  });
+
+  if (desk.matches) pins.forEach(function(p){
+    var prog = clamp((y - p.top) / p.len, 0, 1);
+    var act = Math.min(p.n - 1, Math.floor(prog * p.n));
+    if (act !== p.active){
+      p.active = act;
+      p.panels.forEach(function(el, i){
+        el.classList.toggle("on", i === act);
+        el.classList.toggle("past", i < act);
+      });
+      p.list.forEach(function(li, i){
+        li.classList.toggle("on", i === act);
+        li.classList.toggle("done", i < act);
+      });
+    }
+    var b = Math.round(prog * 1000) / 1000;
+    if (p.bar && b !== p.lastBar){ p.lastBar = b; p.bar.style.transform = "scaleX(" + b + ")"; }
+  });
+
+  photos.forEach(function(o){
+    var p = clamp((y + vh - o.top) / (vh * 0.85), 0, 1);
+    var s = Math.round((1.16 - 0.16 * p) * 1000) / 1000;
+    if (s !== o.last){ o.last = s; o.im.style.scale = s; }
+  });
+
+  cards.forEach(function(o){
+    var p = clamp((y + vh - o.top - 40 - o.lag) / (vh * 0.5), 0, 1);
+    p = Math.round(p * 100) / 100;
+    if (p === o.last) return;
+    o.last = p;
+    if (p >= 1){ o.el.style.transform = ""; o.el.style.opacity = ""; o.el.classList.remove("tilting"); return; }
+    if (!o.tilt){ o.tilt = true; o.el.classList.add("tilting"); }
+    if (p < 1 && !o.el.classList.contains("tilting")) o.el.classList.add("tilting");
+    var e = 1 - Math.pow(1 - p, 3);
+    o.el.style.opacity = clamp(p * 1.7, 0, 1);
+    o.el.style.transform = "translate3d(0," + (80 * (1 - e)).toFixed(1) + "px,0) rotate(" + (o.rot * (1 - e)).toFixed(2) + "deg)";
+  });
+
+  surfs.forEach(function(o){
+    var p = clamp((y + vh - o.top) / (vh * 0.9), 0, 1);
+    p = Math.round(p * 200) / 200;
+    if (p === o.last) return;
+    o.last = p;
+    var e = 1 - Math.pow(1 - p, 2);
+    o.el.style.transform = p >= 1 ? "" : "translate3d(0," + (60 * (1 - e)).toFixed(1) + "px,0) scale(" + (o.from + (1 - o.from) * e).toFixed(4) + ")";
+  });
+
+  floats.forEach(function(o){
+    var d = (o.mid - (y + vh / 2));
+    var t = "translate3d(0," + (d * o.k).toFixed(1) + "px,0) rotate(" + (o.rot + d * o.k * 0.04).toFixed(2) + "deg)";
+    if (t !== o.last){ o.last = t; o.el.style.transform = t; }
+  });
+}
+
+/* ------------------------------------------------------------ 7. odometer */
+$$("[data-odo]").forEach(function(el){
+  var txt = el.getAttribute("data-odo");
+  el.setAttribute("aria-label", txt);
+  el.innerHTML = txt.split("").map(function(ch, i){
+    if (!/[0-9]/.test(ch)) return '<span class="odo-ch" aria-hidden="true">' + ch + '</span>';
+    var strip = ""; for (var d = 0; d <= 9; d++) strip += "<i>" + d + "</i>";
+    // two full turns before landing, so short numbers still roll
+    for (var d2 = 0; d2 <= 9; d2++) strip += "<i>" + d2 + "</i>";
+    return '<span class="odo-d" aria-hidden="true" style="--to:' + (10 + parseInt(ch, 10)) + ';--k:' + i + '"><span class="odo-s">' + strip + '</span></span>';
+  }).join("");
+  if (reduced || !("IntersectionObserver" in window)) { el.classList.add("go"); return; }
+  var io = new IntersectionObserver(function(es){
+    es.forEach(function(e){ if (e.isIntersecting){ el.classList.add("go"); io.disconnect(); } });
+  }, { threshold: .6 });
+  io.observe(el);
+});
+
+/* ------------------------------------------------------------ 8. expanding columns */
+$$("[data-xpand]").forEach(function(box){
+  var tabs = $$(".xp-tab", box), cols = $$(".xp", box), caps = $$(".xp-c", box);
+  var cur = 0, timer = null, hovering = false, seen = false;
+  function show(i){
+    cur = i;
+    [tabs, cols, caps].forEach(function(set){ set.forEach(function(el, j){ el.classList.toggle("on", j === i); }); });
+  }
+  function auto(){
+    clearInterval(timer);
+    if (reduced) return;
+    timer = setInterval(function(){ if (!hovering && seen) show((cur + 1) % cols.length); }, 3400);
+  }
+  tabs.forEach(function(t, i){ t.addEventListener("mouseenter", function(){ show(i); }); t.addEventListener("focus", function(){ show(i); }); });
+  cols.forEach(function(c, i){ c.addEventListener("mouseenter", function(){ show(i); }); });
+  box.addEventListener("mouseenter", function(){ hovering = true; });
+  box.addEventListener("mouseleave", function(){ hovering = false; });
+  if ("IntersectionObserver" in window){
+    new IntersectionObserver(function(es){ seen = es[0].isIntersecting; }, { threshold: .3 }).observe(box);
+  } else seen = true;
+  show(0); auto();
+});
+
+/* ------------------------------------------------------------ 9. nav steps aside */
+var nav = $("#nav"), lastY = scrollY;
+function navTick(y){
+  if (!nav) return;
+  if (nav.classList.contains("mega-open") || nav.classList.contains("open")) { nav.classList.remove("nav-hide"); lastY = y; return; }
+  if (y < 140) nav.classList.remove("nav-hide");
+  else if (y - lastY > 8) nav.classList.add("nav-hide");
+  else if (lastY - y > 8) nav.classList.remove("nav-hide");
+  if (Math.abs(y - lastY) > 8) lastY = y;
+}
+
+/* ------------------------------------------------------------ run */
+if (reduced){
+  statements.forEach(function(s){ s.w.forEach(function(w){ w.style.opacity = 1; }); });
+  pins.forEach(function(p){ p.sec.classList.add("ps-static"); });
+  return;
+}
+var ticking = false;
+function frame(){ ticking = false; sy = scrollY; paint(); navTick(sy); }
+function onScroll(){ if (!ticking){ ticking = true; requestAnimationFrame(frame); } }
+var mt = null;
+function remeasure(){ clearTimeout(mt); mt = setTimeout(function(){ measure(); paint(); }, 120); }
+
+measure(); paint();
+addEventListener("scroll", onScroll, { passive: true });
+addEventListener("resize", remeasure);
+addEventListener("load", function(){ measure(); paint(); });
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(function(){ measure(); paint(); });
+if ("ResizeObserver" in window) new ResizeObserver(remeasure).observe(document.body);
+desk.addEventListener("change", function(){
+  pins.forEach(function(p){ p.active = -1; p.panels.forEach(function(el){ el.classList.remove("on","past"); }); });
+  remeasure();
+});
+})();
