@@ -69,6 +69,57 @@ var floats = $$("[data-float]").map(function(el){
   return { el:el, k:parseFloat(a[0]) || .05, rot:parseFloat(a[1]) || 0, mid:0, last:"" };
 });
 
+/* ------------------------------------------------------------ 6b. swipe rows on a phone
+ * The card in focus is full size; its neighbours shrink and fade as they move away, hugging
+ * the focused card. Photos drift inside their cards. The row slides in as the page scrolls to
+ * it, and nudges once so a reader can see it moves. Only runs while the row is a swipe row. */
+var rows = $$(".xp-stage, .pinsteps .ps-right").map(function(row){
+  var cards = [].slice.call(row.children).filter(function(c){ return c.matches(".xp, .ps-panel"); });
+  return { row:row, cards:cards, imgs:cards.map(function(c){ return c.querySelector("img"); }),
+           offs:[], step:1, on:false, top:0, lastIn:-1, hinted:false, touched:false, raf:null };
+});
+function flow(r){
+  if (!r.on) return;
+  var x = r.row.scrollLeft;                      // the only read
+  r.cards.forEach(function(c, i){
+    var d = (r.offs[i] - x) / r.step;
+    var a = Math.min(Math.abs(d), 1);
+    c.style.transformOrigin = d > 0 ? "left center" : "right center";
+    c.style.transform = "scale(" + (1 - .12 * a).toFixed(3) + ")";
+    c.style.opacity = (1 - .5 * a).toFixed(3);
+    var im = r.imgs[i];
+    if (im) im.style.transform = "translate3d(" + (-d * 28).toFixed(1) + "px,0,0) scale(1.14)";
+  });
+}
+rows.forEach(function(r){
+  r.row.addEventListener("scroll", function(){
+    if (r.raf) return;
+    r.raf = requestAnimationFrame(function(){ r.raf = null; flow(r); });
+  }, { passive: true });
+  ["touchstart", "pointerdown", "wheel"].forEach(function(ev){
+    r.row.addEventListener(ev, function(){ r.touched = true; }, { passive: true });
+  });
+  if ("IntersectionObserver" in window){
+    var hio = new IntersectionObserver(function(es){
+      es.forEach(function(e){
+        if (!e.isIntersecting || !r.on || r.hinted || r.touched || reduced || r.row.scrollLeft > 4) return;
+        r.hinted = true; hio.disconnect();
+        setTimeout(function(){
+          if (r.touched) return;
+          // snapping would cancel a part-way scroll, so it is lifted for the length of the nudge
+          r.row.style.scrollSnapType = "none";
+          r.row.scrollTo({ left: r.step * .32, behavior: "smooth" });
+          setTimeout(function(){
+            if (!r.touched) r.row.scrollTo({ left: 0, behavior: "smooth" });
+            setTimeout(function(){ r.row.style.scrollSnapType = ""; }, 650);
+          }, 620);
+        }, 450);
+      });
+    }, { threshold: .65 });
+    hio.observe(r.row);
+  }
+});
+
 /* ------------------------------------------------------------ geometry, read once */
 function measure(){
   vh = innerHeight;
@@ -82,6 +133,19 @@ function measure(){
   cards.forEach(function(o){ o.el.style.transform = ""; o.top = absTop(o.el); o.last = -1; });
   surfs.forEach(function(o){ var t = o.el.style.transform; o.el.style.transform = ""; o.top = absTop(o.el); o.el.style.transform = t; });
   floats.forEach(function(o){ var t = o.el.style.transform; o.el.style.transform = ""; var r = o.el.getBoundingClientRect(); o.mid = r.top + scrollY + r.height/2; o.el.style.transform = t; });
+  rows.forEach(function(r){
+    r.on = getComputedStyle(r.row).overflowX !== "visible";   // the layout decides, not a width
+    if (!r.on){
+      r.row.style.transform = "";
+      r.cards.forEach(function(c, i){ c.style.transform = ""; c.style.opacity = ""; c.style.transformOrigin = ""; if (r.imgs[i]) r.imgs[i].style.transform = ""; });
+      return;
+    }
+    r.offs = r.cards.map(function(c){ return c.offsetLeft - r.cards[0].offsetLeft; });
+    r.step = r.cards.length > 1 ? (r.offs[1] || 1) : 1;
+    var t = r.row.style.transform; r.row.style.transform = ""; r.top = absTop(r.row); r.row.style.transform = t;
+    r.lastIn = -1;
+    flow(r);
+  });
 }
 
 /* ------------------------------------------------------------ per frame: writes only */
@@ -142,6 +206,17 @@ function paint(){
     o.last = p;
     var e = 1 - Math.pow(1 - p, 2);
     o.el.style.transform = p >= 1 ? "" : "translate3d(0," + (60 * (1 - e)).toFixed(1) + "px,0) scale(" + (o.from + (1 - o.from) * e).toFixed(4) + ")";
+  });
+
+  rows.forEach(function(r){
+    if (!r.on) return;
+    // the row glides in from the side as the page scrolls up to it
+    var p = clamp((y + vh - r.top) / (vh * .75), 0, 1);
+    p = Math.round(p * 100) / 100;
+    if (p === r.lastIn) return;
+    r.lastIn = p;
+    var e = 1 - Math.pow(1 - p, 3);
+    r.row.style.transform = p >= 1 ? "" : "translate3d(" + (90 * (1 - e)).toFixed(1) + "px,0,0)";
   });
 
   floats.forEach(function(o){
