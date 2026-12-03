@@ -64,7 +64,7 @@ const tw = $(".tw");
 if(tw){
   const word  = $(".tw-word", tw);
   const caret = $(".tw-caret", tw);
-  const WORDS = ["e-Invoicing", "ERP", "WMS", "ESG"];
+  const WORDS = ["e-Invoicing", "tax compliance", "ESG reporting"];
   const wait  = ms => new Promise(r => setTimeout(r, ms));
   if(reduced){
     word.textContent = WORDS[0];

@@ -26,9 +26,17 @@ var desk = matchMedia("(min-width: 901px)");
 
 /* ------------------------------------------------------------ 1. statement scrub */
 var statements = $$("[data-scrub]").map(function(el){
-  var words = el.textContent.replace(/\s+/g," ").trim().split(" ");
-  el.setAttribute("aria-label", words.join(" "));
-  el.innerHTML = words.map(function(w){ return '<span class="sw" aria-hidden="true">'+w+'</span>'; }).join(" ");
+  // words keep the accent face they were written in
+  var words = [];
+  [].slice.call(el.childNodes).forEach(function(n){
+    var ac = n.nodeType === 1 && n.classList.contains("ac");
+    (n.textContent || "").split(/\s+/).forEach(function(w){ if (w) words.push({ w: w, ac: ac }); });
+  });
+  el.setAttribute("aria-label", words.map(function(o){ return o.w; }).join(" "));
+  el.innerHTML = words.map(function(o){
+    var s = '<span class="sw" aria-hidden="true">' + o.w + '</span>';
+    return o.ac ? '<em class="ac">' + s + '</em>' : s;
+  }).join(" ");
   return { el:el, w:$$(".sw", el), last:[], top:0, h:0 };
 });
 

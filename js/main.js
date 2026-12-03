@@ -12,7 +12,8 @@ var clamp=function(v,a,b){return Math.min(b===undefined?1:b,Math.max(a===undefin
 /* ---------------------------------------------------------------
  * 1. Split headings into words (and chars where asked)
  * --------------------------------------------------------------- */
-$$(".rv").forEach(function(el){
+/* h1 and h2 are left whole: js/textfx.js builds their lines for the wipe */
+$$(".rv").filter(function(el){ return !/^H[12]$/.test(el.tagName); }).forEach(function(el){
   var txt=el.textContent.replace(/\s+/g," ").trim();
   el.setAttribute("aria-label",txt);
   el.textContent="";
@@ -307,37 +308,45 @@ document.addEventListener("click",function(e){
  * --------------------------------------------------------------- */
 var cform=$("#cform");
 if(cform){
-  var need=$("#f-need"), note=$("#support-note"), status=$("#form-status"),
-      msgLbl=$("#f-msg-label"), send=$("#f-send"), done=$("#form-done"),
-      again=$("#form-again"), sup=$$(".support-only",cform);
-  var MODES={
-    consultation:{label:"What would you like to talk about?",send:"Send enquiry",
-      title:"Thanks, we have your details",body:"The CRT team will pick this up and come back to you."},
-    support:{label:"What is happening?",send:"Raise a support ticket",
-      title:"Your ticket is with the helpdesk",body:"Our support team will follow up on the details you gave us."},
-    other:{label:"How can we help?",send:"Send enquiry",
-      title:"Thanks, we have your details",body:"The CRT team will pick this up and come back to you."}
-  };
-  function sync(){
-    var m=MODES[need.value]||MODES.other, isSup=need.value==="support";
-    if(note) note.hidden=!isSup;
-    sup.forEach(function(f){ f.hidden=!isSup; });
-    if(msgLbl) msgLbl.textContent=m.label;
-    if(send) send.textContent=m.send;
-    var clone=send&&send.parentElement.querySelector(".lbl.clone");
-    if(clone) clone.textContent=m.send;
-  }
-  need.addEventListener("change",sync); sync();
+  // the deck's form: one "What would you like help with?" choice, one message, one button
+  var status=$("#form-status"), done=$("#form-done"), again=$("#form-again");
   cform.addEventListener("submit",function(e){
     e.preventDefault();
     var missing=["f-name","f-email"].filter(function(id){ return !$("#"+id).value.trim(); });
-    if(missing.length){ status.textContent="Please add your name and work email."; $("#"+missing[0]).focus(); return; }
-    var m=MODES[need.value]||MODES.other;
-    $("#done-title").textContent=m.title; $("#done-body").textContent=m.body;
+    if(missing.length){ status.textContent="Please add your name and email."; $("#"+missing[0]).focus(); return; }
     cform.hidden=true; done.hidden=false;
   });
   if(again) again.addEventListener("click",function(){
-    cform.reset(); status.textContent=""; sync(); done.hidden=true; cform.hidden=false;
+    cform.reset(); status.textContent=""; done.hidden=true; cform.hidden=false;
   });
 }
+
+/* Insights: filter chips over the cards; a group heading hides with its cards */
+var chips=$$(".filters .fchip[data-f]");
+if(chips.length){
+  var posts=$$(".post[data-cat]"), grps=$$("[data-grp]"), grids=$$(".posts");
+  chips.forEach(function(c){
+    c.addEventListener("click",function(){
+      var f=c.getAttribute("data-f");
+      chips.forEach(function(x){ x.classList.toggle("on", x===c); x.setAttribute("aria-selected", x===c ? "true" : "false"); });
+      posts.forEach(function(p){ p.classList.toggle("hide", f!=="all" && p.getAttribute("data-cat")!==f); });
+      grids.forEach(function(g){ g.classList.toggle("hide", !$$(".post:not(.hide)", g).length); });
+      grps.forEach(function(h){ h.classList.toggle("hide", f!=="all" && h.getAttribute("data-grp").split(" ").indexOf(f)<0); });
+      window.dispatchEvent(new Event("resize"));
+    });
+  });
+}
+
+/* Live in 5 line and the cost timeline fill once, when they come into view */
+var fills=$$(".line5, .tl");
+if(fills.length){
+  if(!("IntersectionObserver" in window)) fills.forEach(function(el){ el.classList.add("on"); });
+  else {
+    var fio=new IntersectionObserver(function(es){
+      es.forEach(function(en){ if(en.isIntersecting){ en.target.classList.add("on"); fio.unobserve(en.target); } });
+    },{rootMargin:"0px 0px -18% 0px"});
+    fills.forEach(function(el){ fio.observe(el); });
+  }
+}
+
 })();

@@ -167,7 +167,7 @@ h1, h2{ text-wrap:balance; }
 .mega{ height:0; overflow:hidden; transition:height .42s var(--ease); }
 .nav.mega-open .nav-shell{ background:rgba(255,255,255,.97); box-shadow:inset 0 0 0 1px var(--line), 0 18px 50px rgba(0,43,93,.10); }
 .mega-in{
-  display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); gap:28px;
+  display:grid; grid-template-columns:repeat(6, minmax(0,1fr)); gap:24px;
   padding:24px 24px 28px; border-top:1px solid var(--line);
 }
 .mega-col{ display:grid; align-content:start; transition:opacity .3s ease; }
@@ -1053,7 +1053,92 @@ html.js .rv.in{ opacity:1; transform:none; transition:opacity .8s ease, transfor
   .foot-bot{ flex-direction:column; align-items:flex-start; }
 }
 
+/* two faces in the titles, and bigger type, as on the inner pages */
+.ac{ font-family:'Instrument Serif', Georgia, serif; font-style:italic; font-weight:400; font-size:1.16em; letter-spacing:-.012em; line-height:.9; color:var(--blue); }
+h2{ font-size:clamp(38px, 4.6vw, 68px); letter-spacing:-.03em; line-height:1.04; }
+.sec-head p{ font-size:20px; line-height:31px; }
+body{ font-size:17px; }
+@media (max-width:810px){ h2{ font-size:38px; } .sec-head p{ font-size:17.5px; line-height:28px; } }
+
 /* Support portal link beside the header CTA */
 .nav-support{ font-size:13.5px; font-weight:500; color:var(--ink-70); white-space:nowrap; margin-left:14px; transition:color .2s ease; }
 .nav-support:hover{ color:var(--navy); }
 @media (max-width:1200px){ .nav-support{ display:none; } }
+
+/* ============ 3 Dec 2026: the deck's homepage copy, inside the approved design ============ */
+/* eight header links: tighten before they crowd the CTA */
+.nav-links{ gap:20px; }
+.nav-links a{ font-size:15px; white-space:nowrap; }
+@media (max-width:1439px){ .nav-links{ gap:15px; } .nav-links a{ font-size:14.5px; } }
+@media (max-width:1319px){ .nav-support{ display:none; } }
+
+/* hero: the brand line and the line under the buttons */
+.hero-brand{ font-family:'Instrument Serif', Georgia, serif; font-style:italic; font-weight:400; font-size:25px;
+  line-height:1.25; color:var(--blue); margin:-14px 0 30px; }
+.hero-under{ margin-top:18px; font-size:15px; line-height:22px; color:var(--ink-60); }
+@media (max-width:809px){ .hero-brand{ font-size:21px; margin:-12px auto 26px; } .hero-under{ font-size:14px; } }
+
+/* compliance strip, between the hero and the partners */
+.cstrip{ position:relative; z-index:2; padding:6px 0 0; }
+.cstrip-in{ display:flex; align-items:center; justify-content:center; gap:12px 16px; flex-wrap:wrap; width:fit-content;
+  max-width:100%; margin:0 auto; padding:12px 14px 12px 12px; border-radius:999px; background:#fff;
+  box-shadow:0 0 0 1px var(--line), 0 12px 32px -20px rgba(0,43,93,.35); font-size:16px; line-height:24px;
+  color:var(--ink-80); transition:box-shadow .3s ease, transform .35s var(--ease); }
+.cstrip-in:hover{ transform:translateY(-2px); box-shadow:0 0 0 1px var(--line-2), 0 18px 38px -20px rgba(0,43,93,.45); }
+.cs-ico{ flex:none; width:32px; height:32px; border-radius:50%; display:grid; place-items:center; background:var(--navy); color:#fff; }
+.cs-ico svg{ width:16px; height:16px; }
+.cs-t b{ font-weight:600; color:var(--ink); }
+.cs-link{ display:inline-flex; align-items:center; gap:6px; padding:6px 14px; border-radius:999px; font-weight:600;
+  color:#fff; background:var(--blue); white-space:nowrap; }
+.cs-link svg{ width:15px; height:15px; transition:transform .3s var(--ease); }
+.cstrip-in:hover .cs-link svg{ transform:translateX(3px); }
+@media (max-width:809px){
+  .cstrip-in{ border-radius:18px; justify-content:flex-start; text-align:left; padding:16px; font-size:15px; }
+  .cs-t{ flex:1 1 200px; }
+}
+
+/* partners strip: a link to all partners and the MD Status line */
+.logos-foot{ display:flex; justify-content:center; align-items:center; flex-wrap:wrap; gap:10px 32px; margin-top:30px; padding:0 20px; }
+.logos-foot .text-link{ margin-top:0; }
+.logos-foot .md{ display:inline-flex; align-items:center; gap:8px; font-size:15px; color:var(--ink-60); }
+.logos-foot .md svg{ width:18px; height:18px; color:var(--blue); }
+
+/* six solutions: a third row, and the first mirrored so the sizes alternate */
+.bento-row.r1.swap{ grid-template-columns:719fr 497fr; }
+.gcard-copy .text-link{ margin-top:16px; }
+
+/* product cards and stories get their links */
+.scard-copy .text-link{ margin-top:24px; }
+.story-links{ display:flex; flex-wrap:wrap; gap:0 28px; }
+.stories .sec-head p.sub{ margin-top:14px; max-width:560px; }
+
+/* Live in 5: five stages on the rail */
+.hw-nodes{ grid-template-columns:repeat(5, minmax(0,1fr)); }
+.hw-line{ left:10%; right:10%; }
+.hw-node .hs{ display:none; }
+@media (max-width:809px){
+  .hw-line{ left:10%; right:10%; }
+  .hw-node .hl{ display:none; }
+  .hw-node .hs{ display:block; }
+}
+
+/* FAQ: a way to the full list */
+.faq-left .text-link{ margin-top:18px; }
+
+/* footer: four columns, and the sign-off */
+.foot-main{ grid-template-columns:minmax(220px, 280px) 1fr; gap:48px; }
+.foot-cols{ grid-template-columns:auto auto auto 240px; gap:40px; justify-content:end; }
+.foot-col:nth-child(3) a{ white-space:nowrap; }
+@media (max-width:1439px){ .foot-main{ grid-template-columns:1fr; gap:36px; } .foot-brand p{ max-width:560px; } .foot-cols{ justify-content:start; } }
+@media (max-width:1199px){ .foot-cols{ gap:36px; } }
+@media (max-width:809px){
+  .foot-cols{ grid-template-columns:1fr 1fr; gap:28px 20px; }
+  .foot-col:first-child{ display:block; }
+  .foot-col:nth-child(n+3){ grid-column:1 / -1; }
+}
+
+/* industries title: on a phone the arrows sit under it, not beside it (v2's rule lost on specificity) */
+@media (max-width:809px){ .rail-head.sec-head{ display:grid; gap:20px; } }
+@media (max-width:1279px){ .nav-links{ gap:12px; } .nav-links a{ font-size:14px; } }
+.foot-brand .signoff{ margin-top:16px; font-family:'Instrument Serif', Georgia, serif; font-style:italic; font-size:24px;
+  line-height:1.2; color:#fff; }
