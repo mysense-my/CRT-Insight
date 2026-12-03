@@ -76,7 +76,8 @@ var floats = $$("[data-float]").map(function(el){
 var rows = $$(".xp-stage, .pinsteps .ps-right").map(function(row){
   var cards = [].slice.call(row.children).filter(function(c){ return c.matches(".xp, .ps-panel"); });
   return { row:row, cards:cards, imgs:cards.map(function(c){ return c.querySelector("img"); }),
-           offs:[], step:1, on:false, top:0, lastIn:-1, hinted:false, touched:false, raf:null };
+           offs:[], step:1, on:false, top:0, lastIn:-1, hinted:false, touched:false, raf:null,
+           track: row.closest("[data-drive]"), driven:false, tTop:0, tLen:1, max:0, lastX:-1 };
 });
 function flow(r){
   if (!r.on) return;
@@ -102,7 +103,7 @@ rows.forEach(function(r){
   if ("IntersectionObserver" in window){
     var hio = new IntersectionObserver(function(es){
       es.forEach(function(e){
-        if (!e.isIntersecting || !r.on || r.hinted || r.touched || reduced || r.row.scrollLeft > 4) return;
+        if (!e.isIntersecting || !r.on || r.driven || r.hinted || r.touched || reduced || r.row.scrollLeft > 4) return;
         r.hinted = true; hio.disconnect();
         setTimeout(function(){
           if (r.touched) return;
@@ -119,6 +120,18 @@ rows.forEach(function(r){
     hio.observe(r.row);
   }
 });
+
+// a dot on a page-driven row scrolls the page to where that card sits in the focus
+function driveTo(rowEl, i){
+  for (var j = 0; j < rows.length; j++){
+    var r = rows[j];
+    if (r.row !== rowEl || !r.driven) continue;
+    var y = r.tTop + (r.cards.length > 1 ? i / (r.cards.length - 1) : 0) * r.tLen + 2;
+    window.scrollTo({ top: y, behavior: "smooth" });
+    return true;
+  }
+  return false;
+}
 
 /* ------------------------------------------------------------ geometry, read once */
 function measure(){
@@ -142,6 +155,14 @@ function measure(){
     }
     r.offs = r.cards.map(function(c){ return c.offsetLeft - r.cards[0].offsetLeft; });
     r.step = r.cards.length > 1 ? (r.offs[1] || 1) : 1;
+    var pin = r.track && r.row.parentElement && r.row.closest(".xp-pin, .ps-stage");
+    r.driven = !!(pin && getComputedStyle(pin).position === "sticky");
+    if (r.driven){
+      r.tTop = absTop(r.track);
+      r.tLen = Math.max(1, r.track.offsetHeight - vh);
+      r.max = Math.min(r.offs[r.offs.length - 1], r.row.scrollWidth - r.row.clientWidth);
+      r.lastX = -1;
+    }
     var t = r.row.style.transform; r.row.style.transform = ""; r.top = absTop(r.row); r.row.style.transform = t;
     r.lastIn = -1;
     flow(r);
@@ -209,7 +230,17 @@ function paint(){
   });
 
   rows.forEach(function(r){
-    if (!r.on) return;
+    if (!r.on || !r.driven) return;
+    // the page scroll walks the cards sideways; it lingers on each card and moves between them
+    var p = clamp((y - r.tTop) / r.tLen, 0, 1) * (r.cards.length - 1);
+    var k = Math.floor(p), t = p - k;
+    var e = k + (0.5 - 0.5 * Math.cos(Math.PI * clamp((t - .12) / .76, 0, 1)));
+    var x = Math.round(Math.min(r.max, e * r.step));
+    if (x !== r.lastX){ r.lastX = x; r.row.scrollLeft = x; }
+  });
+
+  rows.forEach(function(r){
+    if (!r.on || r.driven) return;
     // the row glides in from the side as the page scrolls up to it
     var p = clamp((y + vh - r.top) / (vh * .75), 0, 1);
     p = Math.round(p * 100) / 100;
@@ -272,7 +303,7 @@ $$("[data-xpand]").forEach(function(box){
       });
     }, { passive: true });
     dots.forEach(function(d, i){
-      d.addEventListener("click", function(){ stage.scrollTo({ left: cols[i].offsetLeft - cols[0].offsetLeft, behavior: "smooth" }); });
+      d.addEventListener("click", function(){ driveTo(stage, i) || stage.scrollTo({ left: cols[i].offsetLeft - cols[0].offsetLeft, behavior: "smooth" }); });
     });
     dotsOn(0);
   }
@@ -297,9 +328,9 @@ pins.forEach(function(p){
     if (t) return;
     t = requestAnimationFrame(function(){ t = null; on(Math.max(0, Math.min(p.n - 1, Math.round(row.scrollLeft / step())))); });
   }, { passive: true });
-  dots.forEach(function(d, i){ d.addEventListener("click", function(){ row.scrollTo({ left: i * step(), behavior: "smooth" }); }); });
+  dots.forEach(function(d, i){ d.addEventListener("click", function(){ driveTo(row, i) || row.scrollTo({ left: i * step(), behavior: "smooth" }); }); });
   on(0);
-  p.goTo = function(i, smooth){ row.scrollTo({ left: i * step(), behavior: smooth ? "smooth" : "auto" }); on(i); };
+  p.goTo = function(i, smooth){ if (driveTo(row, i)) return; row.scrollTo({ left: i * step(), behavior: smooth ? "smooth" : "auto" }); on(i); };
 });
 // a menu link such as services.html#migration opens the right card on a phone
 function openAnchor(id, smooth){

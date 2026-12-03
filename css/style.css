@@ -517,16 +517,19 @@ html:not(.js) .statement .sw{opacity:1}
 .ps-dark .ps-copy p{color:var(--on-dark-60)}
 .ps-dots{display:none}
 @media (max-width:900px){
-  .ps-track{height:auto}
-  .ps-stage{position:static;height:auto;padding:0}
-  .ps-box.panel{padding:clamp(72px,8vw,132px) 0}
-  .ps-grid{grid-template-columns:1fr;gap:26px}
+  .pinsteps{--ps-mstep:58vh}
+  .ps-track{height:calc((var(--n) - 1) * var(--ps-mstep) + 100svh)}
+  .ps-stage{position:sticky;top:0;height:100svh;padding:6px 0}
+  .ps-box.panel{padding:66px 0 14px;align-items:center}
+  .ps-grid{grid-template-columns:1fr;gap:16px}
   .ps-left .head{margin-bottom:0}
+  .ps-left .head h2{font-size:27px}
+  .ps-left .head .lede{display:none}
   .ps-list,.ps-bar{display:none}
-  .ps-anchor{top:0}
-  .ps-right{height:auto;display:flex;gap:12px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;
-    scrollbar-width:none;margin-inline:calc(var(--gut) * -1);padding:0 var(--gut) 6px;scroll-padding-inline:var(--gut)}
-  .ps-right::-webkit-scrollbar{display:none}
+  .ps-anchor{top:calc(var(--i) * var(--ps-mstep) + 4px)}
+  .ps-right{height:auto;display:flex;gap:12px;overflow:hidden;touch-action:pan-y;
+    margin-inline:calc(var(--gut) * -1);padding:0 var(--gut) 6px}
+  .ps-right::after{content:"";flex:0 0 16%}
   .ps-panel{position:static;flex:0 0 86%;scroll-snap-align:start;opacity:1;transform:none;pointer-events:auto;
     grid-template-rows:auto 1fr;align-content:start;gap:16px;transition:none}
   .ps-panel.past{transform:none}
@@ -607,13 +610,17 @@ html:not(.js) .statement .sw{opacity:1}
 .xp-c.on{opacity:1;transform:none;pointer-events:auto}
 .xp-c p{color:var(--ink-70);max-width:62ch;margin-top:8px}
 .xp-c .tlink{flex:none;margin-top:6px}
-/* phone: one card per industry, photo and words together, swiped sideways */
+.xp-pin{display:contents}
+/* phone: one card per industry, photo and words together; the section holds still while the
+   page scroll walks the cards sideways */
 @media (max-width:810px){
+  .xp-panel{overflow:clip}
   .xp-tabs,.xp-cap{display:none}
-  .xpand{gap:16px}
-  .xp-stage{height:auto;gap:12px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;
-    scrollbar-width:none;margin-inline:calc(var(--gut) * -1);padding:0 var(--gut) 6px;scroll-padding-inline:var(--gut)}
-  .xp-stage::-webkit-scrollbar{display:none}
+  .xpand{display:block;position:relative;height:calc((var(--n) - 1) * 58vh + 100svh)}
+  .xp-pin{display:flex;flex-direction:column;justify-content:center;gap:14px;position:sticky;top:0;height:100svh;padding:64px 0 16px}
+  .xp-stage{height:auto;gap:12px;overflow:hidden;touch-action:pan-y;
+    margin-inline:calc(var(--gut) * -1);padding:0 var(--gut) 6px}
+  .xp-stage::after{content:"";flex:0 0 16%}
   .xp,.xp.on{flex:0 0 86%;scroll-snap-align:start;background:#fff;box-shadow:inset 0 0 0 1px var(--line);transition:none}
   .xp-pic{position:relative;aspect-ratio:4/3;overflow:hidden}
   .xp img,.xp.on img{transform:none;transition:none;will-change:transform}
@@ -654,4 +661,9 @@ html:not(.js) .statement .sw{opacity:1}
   .foot-top{grid-template-columns:repeat(2,minmax(0,1fr));gap:30px 18px}
   .foot-top > div:first-child,.foot-top > .foot-col:last-child{grid-column:1 / -1}
   .foot-col a,.foot-col p{line-height:28px;font-size:14px}
+}
+
+/* short phones: the pinned steps drop their paragraph so the card still fits the screen */
+@media (max-width:900px) and (max-height:760px){
+  .ps-copy p,.ps-left .eyebrow{display:none}
 }
