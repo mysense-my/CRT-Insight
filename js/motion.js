@@ -76,12 +76,7 @@ function measure(){
   pins.forEach(function(p){
     p.top = absTop(p.track);
     p.len = Math.max(1, p.track.offsetHeight - vh);
-    if (!desk.matches) {
-      // stacked on a phone: anchors sit on their panels
-      p.anchors.forEach(function(a, i){ if (p.panels[i]) a.style.top = p.panels[i].offsetTop + "px"; });
-    } else {
-      p.anchors.forEach(function(a){ a.style.top = ""; });
-    }
+    p.anchors.forEach(function(a){ a.style.top = ""; });
   });
   photos.forEach(function(o){ o.top = absTop(o.fig); });
   cards.forEach(function(o){ o.el.style.transform = ""; o.top = absTop(o.el); o.last = -1; });
@@ -176,7 +171,8 @@ $$("[data-odo]").forEach(function(el){
 
 /* ------------------------------------------------------------ 8. expanding columns */
 $$("[data-xpand]").forEach(function(box){
-  var tabs = $$(".xp-tab", box), cols = $$(".xp", box), caps = $$(".xp-c", box);
+  var tabs = $$(".xp-tab", box), cols = $$(".xp", box), caps = $$(".xp-cap .xp-c", box);
+  var stage = $(".xp-stage", box), dots = $$(".xp-dots button", box);
   var cur = 0, timer = null, hovering = false, seen = false;
   function show(i){
     cur = i;
@@ -185,7 +181,25 @@ $$("[data-xpand]").forEach(function(box){
   function auto(){
     clearInterval(timer);
     if (reduced) return;
-    timer = setInterval(function(){ if (!hovering && seen) show((cur + 1) % cols.length); }, 3400);
+    // cycles on its own only on a desktop; on a phone the reader swipes
+    timer = setInterval(function(){ if (!hovering && seen && desk.matches) show((cur + 1) % cols.length); }, 3400);
+  }
+  // phone: dots follow the swipe, and a dot jumps to its card
+  function dotsOn(i){ dots.forEach(function(d, j){ d.classList.toggle("on", j === i); }); }
+  if (stage && dots.length){
+    var st = null;
+    stage.addEventListener("scroll", function(){
+      if (st) return;
+      st = requestAnimationFrame(function(){
+        st = null;
+        var step = cols.length > 1 ? (cols[1].offsetLeft - cols[0].offsetLeft) : 1;
+        dotsOn(Math.max(0, Math.min(cols.length - 1, Math.round(stage.scrollLeft / step))));
+      });
+    }, { passive: true });
+    dots.forEach(function(d, i){
+      d.addEventListener("click", function(){ stage.scrollTo({ left: cols[i].offsetLeft - cols[0].offsetLeft, behavior: "smooth" }); });
+    });
+    dotsOn(0);
   }
   tabs.forEach(function(t, i){ t.addEventListener("mouseenter", function(){ show(i); }); t.addEventListener("focus", function(){ show(i); }); });
   cols.forEach(function(c, i){ c.addEventListener("mouseenter", function(){ show(i); }); });
@@ -196,6 +210,38 @@ $$("[data-xpand]").forEach(function(box){
   } else seen = true;
   show(0); auto();
 });
+
+/* ------------------------------------------------------------ 8b. pinned steps on a phone: swipe */
+pins.forEach(function(p){
+  var row = $(".ps-right", p.sec), dots = $$(".ps-dots button", p.sec);
+  if (!row || !dots.length) return;
+  function step(){ return p.panels.length > 1 ? (p.panels[1].offsetLeft - p.panels[0].offsetLeft) : 1; }
+  function on(i){ dots.forEach(function(d, j){ d.classList.toggle("on", j === i); }); }
+  var t = null;
+  row.addEventListener("scroll", function(){
+    if (t) return;
+    t = requestAnimationFrame(function(){ t = null; on(Math.max(0, Math.min(p.n - 1, Math.round(row.scrollLeft / step())))); });
+  }, { passive: true });
+  dots.forEach(function(d, i){ d.addEventListener("click", function(){ row.scrollTo({ left: i * step(), behavior: "smooth" }); }); });
+  on(0);
+  p.goTo = function(i, smooth){ row.scrollTo({ left: i * step(), behavior: smooth ? "smooth" : "auto" }); on(i); };
+});
+// a menu link such as services.html#migration opens the right card on a phone
+function openAnchor(id, smooth){
+  if (desk.matches || !id) return;
+  var a = document.getElementById(id);
+  if (!a || !a.classList.contains("ps-anchor")) return;
+  var i = parseInt(a.style.getPropertyValue("--i"), 10) || 0;
+  pins.forEach(function(p){ if (p.sec.contains(a) && p.goTo) setTimeout(function(){ p.goTo(i, smooth); }, 60); });
+}
+document.addEventListener("click", function(e){
+  var l = e.target.closest('a[href*="#"]'); if (!l) return;
+  var h = l.getAttribute("href"), id = h.slice(h.indexOf("#") + 1);
+  var samePage = h.charAt(0) === "#" || h.split("#")[0] === location.pathname.split("/").pop();
+  if (samePage) openAnchor(id, true);
+});
+addEventListener("load", function(){ if (location.hash) openAnchor(location.hash.slice(1), false); });
+addEventListener("hashchange", function(){ openAnchor(location.hash.slice(1), true); });
 
 /* ------------------------------------------------------------ 9. nav steps aside */
 var nav = $("#nav"), lastY = scrollY;
