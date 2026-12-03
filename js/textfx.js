@@ -63,7 +63,7 @@ var SKIP = [".nav",".mega",".mnav",".statement",".xp-cap",".xp-tabs",".ps-list",
 var TITLE = "main h1, main h2";
 var LABEL = "main .eyebrow, main .card-n, main .tag > span";
 var SUB = "main .lede, main .sec-head > p, main .head > p";
-var WORDS = "main p, main li, main blockquote, main figcaption, main h3, main h4, main .member b, footer h4, footer .foot-top > div > p";
+var WORDS = "main p, main li, main blockquote, main figcaption, main h3, main h4, main div.h3, main .member b, footer h4, footer .foot-top > div > p";
 var WHOLE = "main label, main .tlink, main .btn, main .feat, main .odo-l, main .doc-top, main .doc-rows > div, main .doc-meter, " +
             "main .doc-plan > div, main .doc-track, main .member span, footer a, footer .foot-bot > span";
 
