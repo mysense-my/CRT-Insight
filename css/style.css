@@ -85,7 +85,7 @@ p{text-wrap:pretty}
 .sec{padding:0 8px;position:relative}
 .panel{
   background:var(--surface);border-radius:var(--radius);
-  padding:clamp(72px,8vw,132px) 0;position:relative;overflow:hidden;
+  padding:clamp(72px,8vw,132px) 0;position:relative;overflow:hidden;overflow:clip;
 }
 .panel.plain{background:transparent}
 .panel.ink{background:var(--ink-panel);color:var(--on-dark)}
@@ -291,6 +291,9 @@ a.photo:hover img,.card:hover .photo img{scale:1.035}
 .row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(28px,4vw,64px);align-items:center}
 .row + .row{margin-top:clamp(40px,5vw,88px)}
 .row.flip .row-media{order:2}
+/* a long column of copy beside a short picture: the picture stays in view instead of floating in the middle */
+.row.row-stick{align-items:start}
+.row.row-stick .row-media{position:sticky;top:max(110px,calc(50vh - 190px))}
 
 /* sticky rail */
 .rail-wrap{display:grid;grid-template-columns:260px minmax(0,1fr);gap:clamp(32px,4vw,72px);align-items:start}
@@ -426,7 +429,8 @@ a.photo:hover img,.card:hover .photo img{scale:1.035}
   .g2,.g3,.g4{grid-template-columns:1fr}
   .team-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .stats{grid-template-columns:1fr}
-  .row{grid-template-columns:1fr}
+  .row{grid-template-columns:minmax(0,1fr)}
+  .row.row-stick .row-media{position:static}
   .row.flip .row-media{order:0}
   .hero{padding-top:98px}
   .phero{padding-top:118px}
@@ -462,11 +466,12 @@ a.photo:hover img,.card:hover .photo img{scale:1.035}
 .appwin-main{background:#fff;display:flex;align-items:center;justify-content:center;padding:10px}
 .appwin-main img{display:block;width:100%;height:auto}
 .appwin-facts{list-style:none;margin:18px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
-.appwin-facts li{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 14px;border-radius:999px;
+/* block, not flex: the text effect splits words into spans, and in a flex box they never wrap */
+.appwin-facts li{position:relative;display:block;min-height:34px;padding:7px 14px 7px 28px;line-height:1.45;border-radius:17px;
   font-size:13.5px;font-weight:500;color:var(--ink-70);background:#fff;box-shadow:inset 0 0 0 1px var(--line)}
-.appwin-facts li::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--blue)}
+.appwin-facts li::before{content:"";position:absolute;left:14px;top:14px;width:6px;height:6px;border-radius:50%;background:var(--blue)}
 @media (max-width:810px){
-  .appwin-body{grid-template-columns:1fr}
+  .appwin-body{grid-template-columns:minmax(0,1fr)}
   .appwin-nav{display:flex;overflow-x:auto;gap:4px;padding:8px;min-height:0}
   .appwin-nav span{white-space:nowrap}
 }

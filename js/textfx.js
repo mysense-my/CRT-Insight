@@ -242,6 +242,11 @@ function splitWords(el){
           s.className = "ww"; s.textContent = p; s.style.setProperty("--w", Math.min(w++, 46));
           frag.appendChild(s);
         });
+        // in a flex or grid box every span would become its own item: no wrapping, gaps between words.
+        // keep the run of words together in one span, as the text was one item before
+        if (/flex|grid/.test(getComputedStyle(n.parentNode).display)){
+          var run = document.createElement("span"); run.className = "ww-run"; run.appendChild(frag); frag = run;
+        }
         n.parentNode.replaceChild(frag, n);
       } else if (n.nodeType === 1 && !/^(svg|SVG|IMG|INPUT|TEXTAREA|SELECT|BUTTON)$/.test(n.tagName)){
         walk(n);
