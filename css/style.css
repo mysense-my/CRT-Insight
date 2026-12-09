@@ -312,7 +312,9 @@ a.photo:hover img,.card:hover .photo img{scale:1.035}
 
 /* team */
 .team-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px}
-.member .photo{aspect-ratio:2/3}
+/* team portraits: one 3:4 frame, cut so every face is the same size at the same height; shown whole, never zoomed or slid */
+.member .photo{aspect-ratio:3/4}
+.member .photo img{top:0;height:100%;transform:none !important}
 .member b{display:block;font-size:15px;font-weight:600;margin-top:12px;letter-spacing:-.01em}
 .member span{font-size:13px;color:var(--ink-50)}
 

@@ -1110,6 +1110,11 @@ body{ font-size:17px; }
 /* product cards and stories get their links */
 .scard-copy .text-link{ margin-top:24px; }
 .story-links{ display:flex; flex-wrap:wrap; gap:0 28px; }
+/* customer logos on the quote cards */
+.story-logo.is-img{ height:56px; margin-bottom:24px; }
+.story-logo.is-img img{ display:block; width:auto; max-width:190px; object-fit:contain; object-position:left center; }
+.story-logo.is-img img.wm{ height:30px; }
+.story-logo.is-img img.em{ height:56px; }
 .stories .sec-head p.sub{ margin-top:14px; max-width:560px; }
 
 /* Live in 5: five stages on the rail */
