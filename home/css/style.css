@@ -1115,6 +1115,30 @@ body{ font-size:17px; }
 .story-logo.is-img img{ display:block; width:auto; max-width:190px; object-fit:contain; object-position:left center; }
 .story-logo.is-img img.wm{ height:30px; }
 .story-logo.is-img img.em{ height:56px; }
+/* full quotes with Read more: one card grows, the rest stay put, and the row stands still while it is open */
+.story-ticker .ticker-track{ align-items:flex-start; }
+.story-ticker.rm-hold .ticker-track{ animation-play-state:paused; }
+@media (hover:hover){ .story-ticker:hover .ticker-track{ animation-play-state:paused; } }
+.story .rm-body p + p{ margin-top:10px; }
+/* Read more on long quotes: the rest eases open, and closes again when the reader does anything else */
+@property --rm-fade{ syntax:'<length>'; inherits:false; initial-value:0px; }
+.rm-body{ margin:0; overflow:hidden; --rm-fade:0px;
+  -webkit-mask-image:linear-gradient(to bottom, #000 calc(100% - var(--rm-fade)), transparent);
+  mask-image:linear-gradient(to bottom, #000 calc(100% - var(--rm-fade)), transparent);
+  transition:max-height .44s cubic-bezier(.4,0,.2,1), --rm-fade .36s ease .08s; }
+.rm.is-clamp .rm-body{ --rm-fade:52px; }
+.rm.is-open .rm-body{ --rm-fade:0px; transition:max-height .66s cubic-bezier(.22,.8,.24,1), --rm-fade .22s ease; }
+.rm-btn{ display:none; align-items:center; gap:6px; margin-top:10px; padding:4px 0; font:inherit; font-size:14.5px; font-weight:600;
+  line-height:1.4; color:var(--blue); background:none; border:0; cursor:pointer; }
+.rm.is-clamp .rm-btn{ display:inline-flex; }
+.rm-btn span{ display:inline-block; transition:opacity .14s ease, transform .14s ease; }
+.rm-btn span.swap{ opacity:0; transform:translateY(3px); }
+.rm-btn:hover span{ text-decoration:underline; text-underline-offset:3px; }
+.rm-btn .rm-chev{ width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round;
+  transition:transform .45s cubic-bezier(.22,.8,.24,1); }
+.rm.is-open .rm-chev{ transform:rotate(180deg); }
+@media (prefers-reduced-motion:reduce){ .rm-body, .rm-chev, .rm-btn span{ transition:none !important; } }
+
 .stories .sec-head p.sub{ margin-top:14px; max-width:560px; }
 
 /* Live in 5: five stages on the rail */
