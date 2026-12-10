@@ -696,7 +696,11 @@ h1 .ac{font-size:1.18em}
    3 DEC 2026 — the new sitemap's components
    ========================================================================== */
 /* header carries eight items now: tighten before the burger takes over at 1100 */
+/* nine top links since FAQ joined the header (10 Dec): keep every label on one line */
+.nav-links > a{white-space:nowrap}
+@media (max-width:1600px){ .nav-links > a{padding:9px 12px} }
 @media (max-width:1380px){ .nav-links > a{padding:9px 10px;font-size:14px} .nav-row{gap:14px} }
+@media (max-width:1280px){ .nav-links{gap:2px} .nav-links > a{padding:8px 8px;font-size:13.5px} .nav-cta{gap:10px} }
 @media (max-width:1250px){ .nav-support{display:none} }
 .mega-col a:not(.btn){font-size:14px}
 
