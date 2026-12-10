@@ -1171,3 +1171,11 @@ body{ font-size:17px; }
 @media (max-width:1279px){ .nav-links{ gap:12px; } .nav-links a{ font-size:14px; } }
 .foot-brand .signoff{ margin-top:16px; font-family:'Instrument Serif', Georgia, serif; font-style:italic; font-size:24px;
   line-height:1.2; color:#fff; }
+/* phone/tablet menu: the sheet grows out of the bar (js/menumotion.js); rows fade first on close */
+@media (max-width:1199px){
+  .nav-foot{ opacity:0; transform:translateY(10px); }
+  .nav.open .nav-foot{ opacity:1; transform:none; transition:opacity .45s ease .32s, transform .55s var(--ease) .32s; }
+  .nav.open.closing .mrow, .nav.open.closing .nav-foot{ opacity:0; transform:translateY(6px); transition:opacity .16s ease, transform .22s ease; }
+  .nav.open.closing .burger i:nth-child(1){ top:15px; transform:none; }
+  .nav.open.closing .burger i:nth-child(2){ top:23px; transform:none; }
+}

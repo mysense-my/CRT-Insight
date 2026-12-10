@@ -420,6 +420,12 @@ a.photo:hover img,.card:hover .photo img{scale:1.035}
   .msub-in a{font-size:15.5px;line-height:22px;color:var(--ink-70);padding:9px 0 9px 14px;box-shadow:inset 2px 0 0 var(--line-2)}
   .nav-foot{margin-top:auto;padding:20px;box-shadow:inset 0 1px 0 var(--line)}
   .nav-foot .btn{width:100%}
+  /* the sheet grows out of the bar (js/menumotion.js); its rows rise in after it, then fade first on close */
+  .mnav > *,.nav-foot{opacity:0;transform:translateY(10px)}
+  .nav.open .mnav > *,.nav.open .nav-foot{opacity:1;transform:none;transition:opacity .4s ease var(--md,0s),transform .55s var(--e-out) var(--md,0s)}
+  .nav.open.closing .mnav > *,.nav.open.closing .nav-foot{opacity:0;transform:translateY(6px);transition:opacity .16s ease,transform .22s ease}
+  .nav.open.closing .burger i:nth-child(1){top:17px;transform:none}
+  .nav.open.closing .burger i:nth-child(2){top:24px;transform:none}
 }
 
 @media (max-width:760px){
@@ -483,6 +489,7 @@ a.photo:hover img,.card:hover .photo img{scale:1.035}
 /* nav steps aside on the way down, returns on the way up */
 .nav{transition:transform .55s var(--e-out)}
 .nav.nav-hide{transform:translate3d(0,-140%,0)}
+.nav.open.nav-hide{transform:none}  /* an open menu sheet is never scrolled away */
 
 /* card tilt-in: no transform transition while the scroll drives it */
 .card.tilting{transition:box-shadow .4s ease}
